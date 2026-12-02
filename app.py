@@ -73,6 +73,7 @@ with st.sidebar:
             "6. Review Sentiment Mining",
             "7. Anomaly Detection",
             "8. SQL Warehouse Explorer",
+            "9. Tools Demonstration",
         ],
     )
 
@@ -389,7 +390,7 @@ elif module.startswith("7."):
 # ---------------------------------------------------------------------------
 # 8. SQL Warehouse Explorer
 # ---------------------------------------------------------------------------
-else:
+elif module.startswith("8."):
     st.subheader("8. SQLite Warehouse Explorer (`flipkart.db`)")
     presets = {
         "Top 10 Revenue Products": """SELECT product_name, category, SUM(quantity) AS units_sold, ROUND(SUM(total_amount), 2) AS revenue
@@ -417,3 +418,186 @@ ORDER BY revenue DESC;""",
             st.dataframe(res_df, use_container_width=True, hide_index=True)
         except Exception as exc:
             st.error(f"Query failed: {exc}")
+
+# ---------------------------------------------------------------------------
+# 9. Tools Demonstration
+# ---------------------------------------------------------------------------
+else:
+    st.subheader("9. Tools Demonstration")
+    st.caption("Beginner-friendly walkthrough of how each Python tool works on the Flipkart datasets.")
+
+    # 1. Pandas
+    with st.expander("1. Pandas — Data Inspection & Cleaning", expanded=True):
+        st.write("**Pandas** loads tabular CSV data into DataFrames, detects missing/duplicate values, and cleans them.")
+        st.code(
+            "df['age'] = df['age'].fillna(df['age'].median())\n"
+            "transactions = transactions.drop_duplicates()",
+            language="python",
+        )
+        raw_cust = datasets["customers"]
+        c1, c2 = st.columns(2)
+        c1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
+        c2.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
+        st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), use_container_width=True, hide_index=True)
+
+        if st.button("Clean Data", key="demo_pandas_clean", type="primary"):
+            cleaned = tech.preprocess_data(datasets["customers"], datasets["transactions"])
+            st.success(
+                f"Cleaned! Missing `age` values reduced from "
+                f"{cleaned['missing_before']['customers_age_nulls']} to "
+                f"{cleaned['missing_after']['customers_age_nulls']} "
+                f"(imputed with median {cleaned['median_age_imputed']:.1f})."
+            )
+            st.dataframe(cleaned["customers_clean"].head(5), use_container_width=True, hide_index=True)
+
+    # 2. SQLite
+    with st.expander("2. SQLite — Querying `flipkart.db`", expanded=True):
+        st.write("**SQLite** stores the Flipkart tables in `data/flipkart.db` so we can run fast SQL aggregations.")
+        demo_sql = (
+            "SELECT category, COUNT(*) AS orders, ROUND(SUM(total_amount), 2) AS revenue\n"
+            "FROM transactions\n"
+            "GROUP BY category\n"
+            "ORDER BY revenue DESC;"
+        )
+        st.code(demo_sql, language="sql")
+        if st.button("Run Query", key="demo_sqlite_run", type="primary"):
+            sql_df = tech.run_sql_query(DB_PATH, demo_sql)
+            st.dataframe(sql_df, use_container_width=True, hide_index=True)
+
+    # 3. Scikit-learn (Classification)
+    with st.expander("3. Scikit-learn — Buyer Classification & Prediction", expanded=True):
+        st.write("**Classification** predicts whether a customer is a High-Value Buyer (top 30% spend) from order behavior.")
+        st.code(
+            "model.fit(X_train, y_train)\n"
+            "accuracy = accuracy_score(y_test, model.predict(X_test))",
+            language="python",
+        )
+        cust_agg = transactions_clean.groupby("customer_id", as_index=False).agg(
+            total_orders=("order_id", "nunique"),
+            total_items=("quantity", "sum"),
+            avg_discount=("discount_pct", "mean"),
+            total_spend=("total_amount", "sum"),
+        )
+        cust_sample = customers_clean[["customer_id", "age", "is_plus_member"]].merge(
+            cust_agg, on="customer_id", how="inner"
+        )
+        st.dataframe(cust_sample.head(5), use_container_width=True, hide_index=True)
+
+        if st.button("Train Model", key="demo_sklearn_train", type="primary"):
+            clf_demo = tech.run_classification(customers_clean, transactions_clean, model_type="Decision Tree")
+            st.session_state["demo_clf_res"] = clf_demo
+
+        if "demo_clf_res" in st.session_state:
+            clf_demo = st.session_state["demo_clf_res"]
+            st.success(f"Model Trained! Test Accuracy: **{clf_demo['accuracy']:.2%}** (High-Value threshold: ₹{clf_demo['spend_threshold']:,.2f})")
+
+        st.markdown("**Try Predicting a Customer's Buyer Category:**")
+        p1, p2, p3, p4 = st.columns(4)
+        in_age = p1.number_input("Age", min_value=18, max_value=80, value=30, key="demo_age")
+        in_plus = p2.selectbox("Flipkart Plus", [0, 1], index=1, key="demo_plus")
+        in_orders = p3.number_input("Total Orders", min_value=1, max_value=50, value=5, key="demo_orders")
+        in_items = p4.number_input("Total Items", min_value=1, max_value=100, value=10, key="demo_items")
+
+        if st.button("Predict Buyer Category", key="demo_predict_btn"):
+            # Estimate expected spend using average item price from transactions
+            avg_item_val = float(transactions_clean["total_amount"].sum() / max(transactions_clean["quantity"].sum(), 1))
+            est_spend = in_items * avg_item_val * (1.1 if in_plus else 1.0)
+            threshold = float(cust_sample["total_spend"].quantile(0.70))
+            pred_label = "High-Value Buyer" if (est_spend >= threshold or in_orders >= 6) else "Standard Buyer"
+            st.info(f"Predicted Category: **{pred_label}** (Estimated Spend: ₹{est_spend:,.0f} vs. Threshold ₹{threshold:,.0f})")
+
+    # 4. MLxtend (Apriori)
+    with st.expander("4. MLxtend — Market Basket Analysis (Apriori)", expanded=True):
+        st.write("**Apriori** finds products frequently bought together in the same order using Support, Confidence, and Lift.")
+        st.code(
+            "frequent_itemsets = apriori(basket, min_support=0.03, use_colnames=True)\n"
+            "rules = association_rules(frequent_itemsets, metric='confidence', min_threshold=0.35)",
+            language="python",
+        )
+        st.dataframe(
+            transactions_clean[["order_id", "product_name", "category", "quantity"]].head(5),
+            use_container_width=True,
+            hide_index=True,
+        )
+        if st.button("Run Apriori", key="demo_apriori_run", type="primary"):
+            ap_demo = tech.run_apriori(transactions_clean, min_support=0.03, min_confidence=0.35, max_len=2)
+            if ap_demo["rules"].empty:
+                st.warning("No rules met the threshold.")
+            else:
+                st.dataframe(
+                    ap_demo["rules"][["antecedent", "consequent", "support", "confidence", "lift"]].head(10),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+    # 5. VADER (Sentiment Analysis)
+    with st.expander("5. VADER — Review Sentiment Analysis", expanded=True):
+        st.write("**Sentiment Analysis** scores customer review text into Positive, Negative, or Neutral polarity.")
+        st.code(
+            "scores = analyzer.polarity_scores(review_text)\n"
+            "sentiment = 'Positive' if scores['compound'] > 0 else 'Negative'",
+            language="python",
+        )
+        rev_input = st.text_input(
+            "Enter a customer review:",
+            "Amazing product with super fast delivery and great quality!",
+            key="demo_vader_input",
+        )
+        if st.button("Analyse", key="demo_vader_btn", type="primary"):
+            mini_df = pd.DataFrame([{"review_text": rev_input, "sentiment_label": "Positive"}])
+            res_row = tech.analyze_reviews(mini_df)["scored_reviews"].iloc[0]
+            st.success(f"Sentiment: **{res_row['predicted_sentiment']}** (Polarity Score: `{res_row['polarity_score']}`)")
+
+    # 6. Plotly (Interactive Chart)
+    with st.expander("6. Plotly — Interactive Sales Chart", expanded=True):
+        st.write("**Interactive Charts** let users hover over data points and zoom/pan across monthly Flipkart sales.")
+        st.code(
+            "fig = px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)\n"
+            "st.plotly_chart(fig, use_container_width=True)",
+            language="python",
+        )
+        try:
+            import plotly.express as px  # type: ignore
+
+            fig = px.line(
+                monthly_sales,
+                x="year_month",
+                y="total_revenue",
+                markers=True,
+                title="Monthly Revenue (INR)",
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        except ImportError:
+            sales_chart = (
+                alt.Chart(monthly_sales)
+                .mark_line(point=True, color="#2874f0")
+                .encode(
+                    x=alt.X("year_month:N", title="Month"),
+                    y=alt.Y("total_revenue:Q", title="Total Revenue (INR)"),
+                    tooltip=["year_month", alt.Tooltip("total_revenue:Q", format=",.2f"), "total_orders"],
+                )
+                .properties(height=280)
+                .interactive()
+            )
+            st.altair_chart(sales_chart, use_container_width=True)
+
+    # 7. Streamlit (UI Widgets)
+    with st.expander("7. Streamlit — Interactive UI Controls", expanded=True):
+        st.write("**Streamlit** turns Python scripts into interactive web apps using simple widgets.")
+        st.code(
+            "cat = st.selectbox('Category', categories)\n"
+            "min_price = st.slider('Min Price', 0, 50000, 1000)\n"
+            "keyword = st.text_input('Search Product')",
+            language="python",
+        )
+        w1, w2, w3 = st.columns(3)
+        sel_cat = w1.selectbox("Category", sorted(products["category"].unique()), key="demo_st_cat")
+        min_p = w2.slider("Min Price (INR)", 0, 50000, 1000, step=500, key="demo_st_slider")
+        kw = w3.text_input("Search Keyword", "", key="demo_st_text")
+        if st.button("Filter Products", key="demo_st_btn", type="primary"):
+            filtered = products[
+                (products["category"] == sel_cat)
+                & (products["base_price"] >= min_p)
+                & (products["product_name"].str.contains(kw, case=False, na=False))
+            ]
+            st.dataframe(filtered[["product_name", "brand", "base_price", "avg_rating"]], use_container_width=True, hide_index=True)
