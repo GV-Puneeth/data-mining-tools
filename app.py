@@ -69,7 +69,8 @@ with st.sidebar:
             "2. Tools Demonstration",
             "3. Data Mining Applications",
         ],
-        index=1,
+        index=0,
+        key="main_nav",
     )
 
     st.divider()
@@ -118,7 +119,7 @@ if section.startswith("1."):
             {"File": "reviews.csv", "Rows": len(reviews), "Purpose": "Customer ratings & review text"},
             {"File": "flipkart.db", "Rows": 5, "Purpose": "Indexed SQLite warehouse (5 tables)"},
         ])
-        st.dataframe(ds_summary, use_container_width=True, hide_index=True)
+        st.dataframe(ds_summary, width="stretch", hide_index=True)
 
     with col_b:
         st.markdown("#### KDD Pipeline")
@@ -156,7 +157,7 @@ elif section.startswith("2."):
         m1, m2 = st.columns(2)
         m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
         m2.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
-        st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), use_container_width=True, hide_index=True)
+        st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
 
         if st.button("Run Demo: Clean Data", key="demo_pandas", type="primary"):
             cleaned = tech.preprocess_data(datasets["customers"], datasets["transactions"])
@@ -164,7 +165,7 @@ elif section.startswith("2."):
                 f"Cleaned! Missing `age` values: {cleaned['missing_before']['customers_age_nulls']} → "
                 f"{cleaned['missing_after']['customers_age_nulls']} (median = {cleaned['median_age_imputed']:.1f})."
             )
-            st.dataframe(cleaned["customers_clean"].head(5), use_container_width=True, hide_index=True)
+            st.dataframe(cleaned["customers_clean"].head(5), width="stretch", hide_index=True)
 
     # --- 2. SQLite ---
     with st.expander("2. SQLite — Database Querying (`flipkart.db`)", expanded=True):
@@ -178,7 +179,7 @@ elif section.startswith("2."):
         st.code(demo_sql, language="sql")
         if st.button("Run Demo: Execute SQL Query", key="demo_sqlite", type="primary"):
             sql_df = tech.run_sql_query(DB_PATH, demo_sql)
-            st.dataframe(sql_df, use_container_width=True, hide_index=True)
+            st.dataframe(sql_df, width="stretch", hide_index=True)
 
     # --- 3. Scikit-learn ---
     with st.expander("3. Scikit-learn — Classification, Clustering & Demand Prediction", expanded=True):
@@ -206,11 +207,11 @@ elif section.startswith("2."):
 
             t1, t2, t3 = st.tabs(["Decision Tree Output", "K-Means Clusters", "Demand Prediction"])
             with t1:
-                st.dataframe(clf_res["feature_importances"], use_container_width=True, hide_index=True)
+                st.dataframe(clf_res["feature_importances"], width="stretch", hide_index=True)
             with t2:
-                st.dataframe(km_res["summary"], use_container_width=True, hide_index=True)
+                st.dataframe(km_res["summary"], width="stretch", hide_index=True)
             with t3:
-                st.dataframe(fc_res["forecast"], use_container_width=True, hide_index=True)
+                st.dataframe(fc_res["forecast"], width="stretch", hide_index=True)
 
     # --- 4. MLxtend ---
     with st.expander("4. MLxtend — Apriori Market Basket Analysis", expanded=True):
@@ -227,7 +228,7 @@ elif section.startswith("2."):
             else:
                 st.dataframe(
                     ap_res["rules"][["antecedent", "consequent", "support", "confidence", "lift"]].head(8),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
 
@@ -267,7 +268,7 @@ elif section.startswith("2."):
                 markers=True,
                 title="Flipkart Monthly Revenue (Hover & Zoom Enabled)",
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
         except ImportError:
             chart = (
                 alt.Chart(monthly_sales)
@@ -280,7 +281,7 @@ elif section.startswith("2."):
                 .properties(height=280)
                 .interactive()
             )
-            st.altair_chart(chart, use_container_width=True)
+            st.altair_chart(chart, width="stretch")
 
     # --- 7. Streamlit ---
     with st.expander("7. Streamlit — Interactive Web Components", expanded=True):
@@ -301,7 +302,7 @@ elif section.startswith("2."):
                 & (products["base_price"] >= min_p)
                 & (products["product_name"].str.contains(kw, case=False, na=False))
             ]
-            st.dataframe(filtered[["product_name", "brand", "base_price", "avg_rating"]], use_container_width=True, hide_index=True)
+            st.dataframe(filtered[["product_name", "brand", "base_price", "avg_rating"]], width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
 # 3. Data Mining Applications
