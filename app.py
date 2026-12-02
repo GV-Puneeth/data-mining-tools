@@ -519,22 +519,23 @@ elif section.startswith("2."):
 
     # --- 6. Plotly ---
     with tabs[5]:
-        st.markdown("**Plotly** — Interactive charts with hover tooltips, zooming, and panning.")
+        st.markdown("**Plotly** — Interactive Line, Bar, and Circle (Donut) charts with hover tooltips & zoom.")
         pl_queries = {
-            "Q1: Monthly Revenue Trend (Line)": "px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)",
-            "Q2: Monthly Order Volume (Bar)": "px.bar(monthly_sales, x='year_month', y='total_orders')",
-            "Q3: Category Revenue Breakdown (Bar)": "px.bar(cat_rev, x='category', y='total_amount')",
+            "Q1: Monthly Revenue (Line Graph)": "px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)",
+            "Q2: Category Revenue (Bar Graph)": "px.bar(cat_rev, x='category', y='total_amount')",
+            "Q3: Category Share (Circle / Donut Graph)": "px.pie(cat_rev, names='category', values='total_amount', hole=0.45)",
         }
-        pl_choice = st.radio("Select Plotly Demo Chart", list(pl_queries.keys()), horizontal=True, key="pl_q_choice")
+        pl_choice = st.radio("Select Plotly Chart Type", list(pl_queries.keys()), horizontal=True, key="pl_q_choice")
         st.code(pl_queries[pl_choice], language="python")
 
         if pl_choice.startswith("Q1"):
             plot_df, x_col, y_col, kind = monthly_sales, "year_month", "total_revenue", "line"
         elif pl_choice.startswith("Q2"):
-            plot_df, x_col, y_col, kind = monthly_sales, "year_month", "total_orders", "bar"
-        else:
             plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
             x_col, y_col, kind = "category", "total_amount", "bar"
+        else:
+            plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
+            x_col, y_col, kind = "category", "total_amount", "circle"
 
         st.caption("Input Data Table:")
         st.dataframe(plot_df.head(6), width="stretch", hide_index=True)
@@ -547,24 +548,36 @@ elif section.startswith("2."):
             try:
                 import plotly.express as px  # type: ignore
 
-                fig = (
-                    px.line(p_df, x=px_col, y=py_col, markers=True, title=p_title)
-                    if p_kind == "line"
-                    else px.bar(p_df, x=px_col, y=py_col, title=p_title)
-                )
+                if p_kind == "line":
+                    fig = px.line(p_df, x=px_col, y=py_col, markers=True, title=p_title)
+                elif p_kind == "bar":
+                    fig = px.bar(p_df, x=px_col, y=py_col, color=px_col, title=p_title)
+                else:
+                    fig = px.pie(p_df, names=px_col, values=py_col, hole=0.45, title=p_title)
                 st.plotly_chart(fig, width="stretch")
             except ImportError:
                 base = alt.Chart(p_df)
-                mark = base.mark_line(point=True, color="#00B386") if p_kind == "line" else base.mark_bar(color="#00B386")
-                chart = (
-                    mark.encode(
-                        x=alt.X(f"{px_col}:N", title=px_col),
-                        y=alt.Y(f"{py_col}:Q", title=py_col),
-                        tooltip=[px_col, alt.Tooltip(f"{py_col}:Q", format=",.2f")],
+                if p_kind == "circle":
+                    chart = (
+                        base.mark_arc(innerRadius=55)
+                        .encode(
+                            theta=alt.Theta(f"{py_col}:Q"),
+                            color=alt.Color(f"{px_col}:N", title=px_col),
+                            tooltip=[px_col, alt.Tooltip(f"{py_col}:Q", format=",.2f")],
+                        )
+                        .properties(height=300)
                     )
-                    .properties(height=280)
-                    .interactive()
-                )
+                else:
+                    mark = base.mark_line(point=True, color="#00B386") if p_kind == "line" else base.mark_bar(color="#00B386")
+                    chart = (
+                        mark.encode(
+                            x=alt.X(f"{px_col}:N", title=px_col),
+                            y=alt.Y(f"{py_col}:Q", title=py_col),
+                            tooltip=[px_col, alt.Tooltip(f"{py_col}:Q", format=",.2f")],
+                        )
+                        .properties(height=280)
+                        .interactive()
+                    )
                 st.altair_chart(chart, width="stretch")
 
     # --- 7. Streamlit ---
