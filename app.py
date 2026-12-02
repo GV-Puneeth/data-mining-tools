@@ -22,24 +22,72 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Flipkart-inspired blue & yellow theme
-st.markdown(
-    """
-    <style>
-    .block-container { padding-top: 1.5rem; }
-    .fk-banner {
-        background: linear-gradient(90deg, #2874f0 0%, #1b5bd6 100%);
-        color: white;
-        padding: 1rem 1.4rem;
-        border-radius: 10px;
-        margin-bottom: 1.2rem;
-    }
-    .fk-banner h1 { margin: 0; font-size: 1.7rem; color: #ffe500; }
-    .fk-banner p { margin: 0.25rem 0 0 0; font-size: 0.95rem; opacity: 0.95; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+if "ui_mode" not in st.session_state:
+    st.session_state["ui_mode"] = "light"
+
+is_light = st.session_state["ui_mode"] == "light"
+
+if is_light:
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFFFFF; color: #1E2232; }
+        [data-testid="stSidebar"] {
+            background-color: #F8F9FB;
+            border-right: 1px solid #E6E8EC;
+        }
+        [data-testid="stSidebar"] * { color: #1E2232 !important; }
+        .block-container { padding-top: 1.2rem; }
+        .fk-banner {
+            background: #F8F9FB;
+            border: 1px solid #E6E8EC;
+            border-left: 5px solid #00B386;
+            color: #1E2232;
+            padding: 1rem 1.4rem;
+            border-radius: 12px;
+            margin-bottom: 1.2rem;
+        }
+        .fk-banner h1 { margin: 0; font-size: 1.65rem; color: #1E2232; font-weight: 700; }
+        .fk-banner p { margin: 0.25rem 0 0 0; font-size: 0.95rem; color: #5A6075; }
+        div.stButton > button[kind="primary"] {
+            background-color: #00B386;
+            border-color: #00B386;
+            color: #FFFFFF;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            background-color: #009973;
+            border-color: #009973;
+        }
+        [data-testid="stMetric"] {
+            background-color: #F8F9FB;
+            border: 1px solid #E6E8EC;
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        """
+        <style>
+        .block-container { padding-top: 1.2rem; }
+        .fk-banner {
+            background: linear-gradient(90deg, #2874f0 0%, #1b5bd6 100%);
+            color: white;
+            padding: 1rem 1.4rem;
+            border-radius: 12px;
+            margin-bottom: 1.2rem;
+        }
+        .fk-banner h1 { margin: 0; font-size: 1.65rem; color: #ffe500; font-weight: 700; }
+        .fk-banner p { margin: 0.25rem 0 0 0; font-size: 0.95rem; opacity: 0.95; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 @st.cache_data
@@ -80,15 +128,23 @@ with st.sidebar:
     st.write(f"- Transactions: `{len(transactions_clean):,}`")
     st.write(f"- Reviews: `{len(reviews):,}`")
 
-st.markdown(
-    """
-    <div class="fk-banner">
-        <h1>Flipkart Data Mining Lab</h1>
-        <p>Practical demonstration of Python Data Mining tools &amp; libraries in an e-commerce environment.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+top_l, top_r = st.columns([5.2, 1.3])
+with top_r:
+    toggle_label = "✨ Bright Mode" if is_light else "🌿 Light Mode"
+    if st.button(toggle_label, key="theme_toggle_btn", width="stretch"):
+        st.session_state["ui_mode"] = "bright" if is_light else "light"
+        st.rerun()
+
+with top_l:
+    st.markdown(
+        """
+        <div class="fk-banner">
+            <h1>Flipkart Data Mining Lab</h1>
+            <p>Practical demonstration of Python Data Mining tools &amp; libraries in an e-commerce environment.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 # ---------------------------------------------------------------------------
 # 1. Project Overview
