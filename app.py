@@ -72,6 +72,15 @@ if is_light:
             border-color: #00B386 !important;
             color: #00B386 !important;
         }
+        [data-baseweb="tab-list"] button[role="tab"] {
+            color: #4B5563 !important;
+            font-weight: 500;
+        }
+        [data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] {
+            color: #00B386 !important;
+            font-weight: 700;
+            border-bottom-color: #00B386 !important;
+        }
         [data-testid="stMetric"] {
             background-color: #F8F9FB;
             border: 1px solid #E6E8EC;
@@ -81,7 +90,7 @@ if is_light:
         [data-testid="stMetricLabel"], [data-testid="stMetricValue"], [data-testid="stMetricDelta"] {
             color: #1E2232 !important;
         }
-        code {
+        :not(pre) > code {
             background-color: #EEF2F6 !important;
             color: #0F172A !important;
             padding: 0.12rem 0.35rem;
@@ -95,6 +104,12 @@ else:
     st.markdown(
         """
         <style>
+        .stApp { background-color: #F0F5FF; color: #0F172A; }
+        [data-testid="stSidebar"] {
+            background-color: #172337;
+            border-right: 1px solid #2874f0;
+        }
+        [data-testid="stSidebar"] * { color: #FFFFFF !important; }
         .block-container { padding-top: 1.2rem; }
         .fk-banner {
             background: linear-gradient(90deg, #2874f0 0%, #1b5bd6 100%);
@@ -105,6 +120,29 @@ else:
         }
         .fk-banner h1 { margin: 0; font-size: 1.65rem; color: #ffe500; font-weight: 700; }
         .fk-banner p { margin: 0.25rem 0 0 0; font-size: 0.95rem; opacity: 0.95; }
+        div.stButton > button[kind="primary"] {
+            background-color: #2874f0 !important;
+            border-color: #2874f0 !important;
+            color: #FFFFFF !important;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        div.stButton > button[kind="secondary"] {
+            background-color: #ffe500 !important;
+            border: 1px solid #e6ce00 !important;
+            color: #172337 !important;
+            border-radius: 8px;
+            font-weight: 700;
+        }
+        [data-baseweb="tab-list"] button[role="tab"] {
+            color: #334155 !important;
+            font-weight: 500;
+        }
+        [data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] {
+            color: #2874f0 !important;
+            font-weight: 700;
+            border-bottom-color: #2874f0 !important;
+        }
         </style>
         """,
         unsafe_allow_html=True,
