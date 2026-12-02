@@ -311,10 +311,21 @@ elif section.startswith("2."):
         pd_choice = st.radio("Select Pandas Demo Query", list(pd_queries.keys()), horizontal=True, key="pd_q_choice")
         st.code(pd_queries[pd_choice], language="python")
 
+        st.caption("Input Data Preview (Before Running Query):")
+        raw_cust = datasets["customers"]
+        if pd_choice.startswith("Q1"):
+            m1, m2 = st.columns(2)
+            m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
+            m2.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
+            st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
+        elif pd_choice.startswith("Q2"):
+            st.dataframe(customers_clean[["customer_id", "city", "membership_tier", "age"]].head(5), width="stretch", hide_index=True)
+        else:
+            st.dataframe(transactions_clean[["order_id", "category", "total_amount", "is_returned"]].head(5), width="stretch", hide_index=True)
+
         if st.button("Run Selected Query", key="demo_pandas", type="primary"):
             if pd_choice.startswith("Q1"):
-                cleaned = tech.preprocess_data(datasets["customers"], datasets["transactions"])
-                st.session_state["demo_pandas_res"] = ("Q1", cleaned)
+                st.session_state["demo_pandas_res"] = ("Q1", tech.preprocess_data(datasets["customers"], datasets["transactions"]))
             elif pd_choice.startswith("Q2"):
                 city_df = customers_clean["city"].value_counts().head(5).reset_index()
                 city_df.columns = ["city", "customer_count"]
@@ -327,6 +338,7 @@ elif section.startswith("2."):
                 st.session_state["demo_pandas_res"] = ("Q3", cat_df)
 
         if "demo_pandas_res" in st.session_state:
+            st.caption("Query Output:")
             q_tag, res_obj = st.session_state["demo_pandas_res"]
             if q_tag == "Q1":
                 st.success(
@@ -363,10 +375,25 @@ elif section.startswith("2."):
         }
         sql_choice = st.radio("Select SQLite Demo Query", list(sql_queries.keys()), horizontal=True, key="sql_q_choice")
         st.code(sql_queries[sql_choice], language="sql")
+
+        st.caption("Source Table Preview (`flipkart.db`):")
+        if sql_choice.startswith("Q2"):
+            joined_preview = transactions_clean.merge(
+                customers_clean[["customer_id", "city"]], on="customer_id", how="left"
+            )[["order_id", "customer_id", "city", "total_amount"]].head(5)
+            st.dataframe(joined_preview, width="stretch", hide_index=True)
+        else:
+            st.dataframe(
+                transactions_clean[["order_id", "category", "payment_method", "discount_pct", "total_amount"]].head(5),
+                width="stretch",
+                hide_index=True,
+            )
+
         if st.button("Run Selected Query", key="demo_sqlite", type="primary"):
             st.session_state["demo_sqlite_res"] = tech.run_sql_query(DB_PATH, sql_queries[sql_choice])
 
         if "demo_sqlite_res" in st.session_state:
+            st.caption("Query Output:")
             st.dataframe(st.session_state["demo_sqlite_res"], width="stretch", hide_index=True)
 
     # --- 3. Scikit-learn ---
@@ -386,6 +413,14 @@ elif section.startswith("2."):
         sk_choice = st.radio("Select Scikit-learn Demo Query", list(sk_queries.keys()), horizontal=True, key="sk_q_choice")
         st.code(sk_queries[sk_choice], language="python")
 
+        st.caption("Input Data Preview:")
+        if sk_choice.startswith("Q1"):
+            st.dataframe(customers_clean[["customer_id", "age", "is_plus_member", "city"]].head(5), width="stretch", hide_index=True)
+        elif sk_choice.startswith("Q2"):
+            st.dataframe(tech.compute_rfm(transactions_clean).head(5), width="stretch", hide_index=True)
+        else:
+            st.dataframe(monthly_sales[["year_month", "total_revenue", "total_orders", "avg_discount"]].head(5), width="stretch", hide_index=True)
+
         if st.button("Run Selected Query", key="demo_sklearn", type="primary"):
             if sk_choice.startswith("Q1"):
                 st.session_state["demo_sklearn_single"] = (
@@ -404,6 +439,7 @@ elif section.startswith("2."):
                 )
 
         if "demo_sklearn_single" in st.session_state:
+            st.caption("Model Output:")
             q_tag, res = st.session_state["demo_sklearn_single"]
             if q_tag == "Q1":
                 st.metric("Decision Tree Accuracy", f"{res['accuracy']:.2%}")
@@ -435,12 +471,16 @@ elif section.startswith("2."):
             f"ap_res = tech.run_apriori(transactions_clean, min_support={sup}, min_confidence={conf}, max_len={mlen})",
             language="python",
         )
+        st.caption("Input Order Baskets Preview (`transactions.csv`):")
+        st.dataframe(transactions_clean[["order_id", "product_name", "category", "quantity"]].head(5), width="stretch", hide_index=True)
+
         if st.button("Run Selected Query", key="demo_mlxtend", type="primary"):
             st.session_state["demo_mlxtend_res"] = tech.run_apriori(
                 transactions_clean, min_support=sup, min_confidence=conf, max_len=mlen
             )
 
         if "demo_mlxtend_res" in st.session_state:
+            st.caption("Association Rules Output:")
             ap_res = st.session_state["demo_mlxtend_res"]
             if ap_res["rules"].empty:
                 st.warning("No rules found for this threshold.")
@@ -466,6 +506,9 @@ elif section.startswith("2."):
             "sentiment = 'Positive' if scores['compound'] > 0 else 'Negative'",
             language="python",
         )
+        st.caption("Sample Reviews Table (`reviews.csv`):")
+        st.dataframe(reviews[["review_id", "product_name", "rating", "review_text"]].head(4), width="stretch", hide_index=True)
+
         if st.button("Run Selected Query", key="demo_vader", type="primary"):
             mini_df = pd.DataFrame([{"review_text": rev_text, "sentiment_label": "Positive"}])
             st.session_state["demo_vader_res"] = tech.analyze_reviews(mini_df)["scored_reviews"].iloc[0].to_dict()
@@ -493,28 +536,36 @@ elif section.startswith("2."):
             plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
             x_col, y_col, kind = "category", "total_amount", "bar"
 
-        try:
-            import plotly.express as px  # type: ignore
+        st.caption("Input Data Table:")
+        st.dataframe(plot_df.head(6), width="stretch", hide_index=True)
 
-            fig = (
-                px.line(plot_df, x=x_col, y=y_col, markers=True, title=pl_choice)
-                if kind == "line"
-                else px.bar(plot_df, x=x_col, y=y_col, title=pl_choice)
-            )
-            st.plotly_chart(fig, width="stretch")
-        except ImportError:
-            base = alt.Chart(plot_df)
-            mark = base.mark_line(point=True, color="#00B386") if kind == "line" else base.mark_bar(color="#00B386")
-            chart = (
-                mark.encode(
-                    x=alt.X(f"{x_col}:N", title=x_col),
-                    y=alt.Y(f"{y_col}:Q", title=y_col),
-                    tooltip=[x_col, alt.Tooltip(f"{y_col}:Q", format=",.2f")],
+        if st.button("Run Selected Query", key="demo_plotly", type="primary"):
+            st.session_state["demo_plotly_res"] = (plot_df, x_col, y_col, kind, pl_choice)
+
+        if "demo_plotly_res" in st.session_state:
+            p_df, px_col, py_col, p_kind, p_title = st.session_state["demo_plotly_res"]
+            try:
+                import plotly.express as px  # type: ignore
+
+                fig = (
+                    px.line(p_df, x=px_col, y=py_col, markers=True, title=p_title)
+                    if p_kind == "line"
+                    else px.bar(p_df, x=px_col, y=py_col, title=p_title)
                 )
-                .properties(height=280)
-                .interactive()
-            )
-            st.altair_chart(chart, width="stretch")
+                st.plotly_chart(fig, width="stretch")
+            except ImportError:
+                base = alt.Chart(p_df)
+                mark = base.mark_line(point=True, color="#00B386") if p_kind == "line" else base.mark_bar(color="#00B386")
+                chart = (
+                    mark.encode(
+                        x=alt.X(f"{px_col}:N", title=px_col),
+                        y=alt.Y(f"{py_col}:Q", title=py_col),
+                        tooltip=[px_col, alt.Tooltip(f"{py_col}:Q", format=",.2f")],
+                    )
+                    .properties(height=280)
+                    .interactive()
+                )
+                st.altair_chart(chart, width="stretch")
 
     # --- 7. Streamlit ---
     with tabs[6]:
@@ -530,6 +581,9 @@ elif section.startswith("2."):
             "filtered = products[(products['category'] == cat) & (products['base_price'] >= min_p)]",
             language="python",
         )
+        st.caption("Source Catalog Preview (`products.csv`):")
+        st.dataframe(products[["product_id", "product_name", "category", "base_price", "avg_rating"]].head(5), width="stretch", hide_index=True)
+
         preset = st_queries[st_choice]
         if preset is not None:
             sel_cat, min_p, max_p, kw = preset
@@ -548,7 +602,13 @@ elif section.startswith("2."):
                 & (products["base_price"] >= min_p)
                 & (products["product_name"].str.contains(kw, case=False, na=False))
             ]
-        st.dataframe(filtered[["product_name", "brand", "base_price", "avg_rating"]], width="stretch", hide_index=True)
+
+        if st.button("Run Selected Query", key="demo_streamlit", type="primary"):
+            st.session_state["demo_st_res"] = filtered[["product_name", "brand", "base_price", "avg_rating"]]
+
+        if "demo_st_res" in st.session_state:
+            st.caption("Filtered Output:")
+            st.dataframe(st.session_state["demo_st_res"], width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
 # 3. Data Mining Applications
