@@ -37,7 +37,7 @@ if is_light:
             border-right: 1px solid #E6E8EC;
         }
         [data-testid="stSidebar"] * { color: #1E2232 !important; }
-        .block-container { padding-top: 1.2rem; }
+        .block-container { padding-top: 3.6rem; }
         .fk-banner {
             background: #F8F9FB;
             border: 1px solid #E6E8EC;
@@ -110,7 +110,7 @@ else:
             border-right: 1px solid #2874f0;
         }
         [data-testid="stSidebar"] * { color: #FFFFFF !important; }
-        .block-container { padding-top: 1.2rem; }
+        .block-container { padding-top: 3.6rem; }
         .fk-banner {
             background: linear-gradient(90deg, #2874f0 0%, #1b5bd6 100%);
             color: white;
