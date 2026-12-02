@@ -50,21 +50,42 @@ if is_light:
         .fk-banner h1 { margin: 0; font-size: 1.65rem; color: #1E2232; font-weight: 700; }
         .fk-banner p { margin: 0.25rem 0 0 0; font-size: 0.95rem; color: #5A6075; }
         div.stButton > button[kind="primary"] {
-            background-color: #00B386;
-            border-color: #00B386;
-            color: #FFFFFF;
+            background-color: #00B386 !important;
+            border-color: #00B386 !important;
+            color: #FFFFFF !important;
             border-radius: 8px;
             font-weight: 600;
         }
         div.stButton > button[kind="primary"]:hover {
-            background-color: #009973;
-            border-color: #009973;
+            background-color: #009973 !important;
+            border-color: #009973 !important;
+        }
+        div.stButton > button[kind="secondary"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #D1D5DB !important;
+            color: #1E2232 !important;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        div.stButton > button[kind="secondary"]:hover {
+            background-color: #F3F4F6 !important;
+            border-color: #00B386 !important;
+            color: #00B386 !important;
         }
         [data-testid="stMetric"] {
             background-color: #F8F9FB;
             border: 1px solid #E6E8EC;
             padding: 0.75rem 1rem;
             border-radius: 10px;
+        }
+        [data-testid="stMetricLabel"], [data-testid="stMetricValue"], [data-testid="stMetricDelta"] {
+            color: #1E2232 !important;
+        }
+        code {
+            background-color: #EEF2F6 !important;
+            color: #0F172A !important;
+            padding: 0.12rem 0.35rem;
+            border-radius: 4px;
         }
         </style>
         """,
