@@ -294,42 +294,77 @@ elif section.startswith("2."):
 
     # --- 1. Pandas ---
     with tabs[0]:
-        st.markdown("**Pandas** — Loads CSVs into DataFrames, finds missing/duplicate values, and cleans them.")
-        st.code(
-            "df['age'] = df['age'].fillna(df['age'].median())\n"
-            "transactions = transactions.drop_duplicates()",
-            language="python",
-        )
-        raw_cust = datasets["customers"]
-        m1, m2 = st.columns(2)
-        m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
-        m2.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
+        st.markdown("**Pandas** — Loads CSVs into DataFrames, cleans missing/duplicate values, and aggregates data.")
+        pd_queries = {
+            "Q1: Clean Missing Ages & Duplicates": (
+                "cleaned = tech.preprocess_data(customers, transactions)\n"
+                "# Imputes missing age with median and drops duplicate rows"
+            ),
+            "Q2: Top 5 Cities by Customer Count": (
+                "customers_clean['city'].value_counts().head(5).reset_index()"
+            ),
+            "Q3: Category Avg Order & Return Rate": (
+                "transactions_clean.groupby('category', as_index=False).agg(\n"
+                "    avg_amount=('total_amount', 'mean'), return_rate=('is_returned', 'mean'))"
+            ),
+        }
+        pd_choice = st.radio("Select Pandas Demo Query", list(pd_queries.keys()), horizontal=True, key="pd_q_choice")
+        st.code(pd_queries[pd_choice], language="python")
 
-        if st.button("Run Demo: Clean Data", key="demo_pandas", type="primary"):
-            st.session_state["demo_pandas_res"] = tech.preprocess_data(datasets["customers"], datasets["transactions"])
+        if st.button("Run Selected Query", key="demo_pandas", type="primary"):
+            if pd_choice.startswith("Q1"):
+                cleaned = tech.preprocess_data(datasets["customers"], datasets["transactions"])
+                st.session_state["demo_pandas_res"] = ("Q1", cleaned)
+            elif pd_choice.startswith("Q2"):
+                city_df = customers_clean["city"].value_counts().head(5).reset_index()
+                city_df.columns = ["city", "customer_count"]
+                st.session_state["demo_pandas_res"] = ("Q2", city_df)
+            else:
+                cat_df = transactions_clean.groupby("category", as_index=False).agg(
+                    avg_order_inr=("total_amount", "mean"),
+                    return_rate_pct=("is_returned", lambda s: round(100 * s.mean(), 2)),
+                ).round(2)
+                st.session_state["demo_pandas_res"] = ("Q3", cat_df)
 
         if "demo_pandas_res" in st.session_state:
-            cleaned = st.session_state["demo_pandas_res"]
-            st.success(
-                f"Cleaned! Missing `age` values: {cleaned['missing_before']['customers_age_nulls']} → "
-                f"{cleaned['missing_after']['customers_age_nulls']} (median = {cleaned['median_age_imputed']:.1f})."
-            )
-            st.dataframe(cleaned["customers_clean"].head(5), width="stretch", hide_index=True)
-        else:
-            st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
+            q_tag, res_obj = st.session_state["demo_pandas_res"]
+            if q_tag == "Q1":
+                st.success(
+                    f"Cleaned! Missing `age` values: {res_obj['missing_before']['customers_age_nulls']} → "
+                    f"{res_obj['missing_after']['customers_age_nulls']} (median = {res_obj['median_age_imputed']:.1f})."
+                )
+                st.dataframe(res_obj["customers_clean"].head(5), width="stretch", hide_index=True)
+            else:
+                st.dataframe(res_obj, width="stretch", hide_index=True)
 
     # --- 2. SQLite ---
     with tabs[1]:
         st.markdown("**SQLite** — Queries structured Flipkart tables in `data/flipkart.db` using SQL.")
-        demo_sql = (
-            "SELECT category, COUNT(*) AS line_items, ROUND(SUM(total_amount), 2) AS revenue\n"
-            "FROM transactions\n"
-            "GROUP BY category\n"
-            "ORDER BY revenue DESC;"
-        )
-        st.code(demo_sql, language="sql")
-        if st.button("Run Demo: Execute SQL Query", key="demo_sqlite", type="primary"):
-            st.session_state["demo_sqlite_res"] = tech.run_sql_query(DB_PATH, demo_sql)
+        sql_queries = {
+            "Q1: Revenue by Category": (
+                "SELECT category, COUNT(*) AS line_items, ROUND(SUM(total_amount), 2) AS revenue\n"
+                "FROM transactions\n"
+                "GROUP BY category\n"
+                "ORDER BY revenue DESC;"
+            ),
+            "Q2: Top 5 Cities by Revenue": (
+                "SELECT c.city, COUNT(DISTINCT t.order_id) AS orders, ROUND(SUM(t.total_amount), 2) AS revenue\n"
+                "FROM transactions t\n"
+                "JOIN customers c ON t.customer_id = c.customer_id\n"
+                "GROUP BY c.city\n"
+                "ORDER BY revenue DESC LIMIT 5;"
+            ),
+            "Q3: Payment Method Breakdown": (
+                "SELECT payment_method, COUNT(*) AS orders, ROUND(AVG(discount_pct), 2) AS avg_discount\n"
+                "FROM transactions\n"
+                "GROUP BY payment_method\n"
+                "ORDER BY orders DESC;"
+            ),
+        }
+        sql_choice = st.radio("Select SQLite Demo Query", list(sql_queries.keys()), horizontal=True, key="sql_q_choice")
+        st.code(sql_queries[sql_choice], language="sql")
+        if st.button("Run Selected Query", key="demo_sqlite", type="primary"):
+            st.session_state["demo_sqlite_res"] = tech.run_sql_query(DB_PATH, sql_queries[sql_choice])
 
         if "demo_sqlite_res" in st.session_state:
             st.dataframe(st.session_state["demo_sqlite_res"], width="stretch", hide_index=True)
@@ -337,51 +372,78 @@ elif section.startswith("2."):
     # --- 3. Scikit-learn ---
     with tabs[2]:
         st.markdown("**Scikit-learn** — Runs **Decision Tree Classification**, **K-Means Clustering**, and **Demand Prediction**.")
-        st.code(
-            "clf_res = tech.run_classification(customers, transactions, model_type='Decision Tree')\n"
-            "km_res = tech.run_kmeans_rfm(tech.compute_rfm(transactions), k=4)\n"
-            "fc_res = tech.forecast_monthly_sales(monthly_sales, horizon=3)",
-            language="python",
-        )
-        if st.button("Run Demo: Train Models & Predict", key="demo_sklearn", type="primary"):
-            st.session_state["demo_sklearn_res"] = {
-                "clf": tech.run_classification(customers_clean, transactions_clean, model_type="Decision Tree"),
-                "km": tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4),
-                "fc": tech.forecast_monthly_sales(monthly_sales, horizon=3),
-            }
+        sk_queries = {
+            "Q1: Decision Tree Classification": (
+                "clf_res = tech.run_classification(customers_clean, transactions_clean, model_type='Decision Tree')"
+            ),
+            "Q2: K-Means RFM Clustering (k=4)": (
+                "km_res = tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4)"
+            ),
+            "Q3: Demand Prediction (4 Months)": (
+                "fc_res = tech.forecast_monthly_sales(monthly_sales, horizon=4)"
+            ),
+        }
+        sk_choice = st.radio("Select Scikit-learn Demo Query", list(sk_queries.keys()), horizontal=True, key="sk_q_choice")
+        st.code(sk_queries[sk_choice], language="python")
 
-        if "demo_sklearn_res" in st.session_state:
+        if st.button("Run Selected Query", key="demo_sklearn", type="primary"):
+            if sk_choice.startswith("Q1"):
+                st.session_state["demo_sklearn_single"] = (
+                    "Q1",
+                    tech.run_classification(customers_clean, transactions_clean, model_type="Decision Tree"),
+                )
+            elif sk_choice.startswith("Q2"):
+                st.session_state["demo_sklearn_single"] = (
+                    "Q2",
+                    tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4),
+                )
+            else:
+                st.session_state["demo_sklearn_single"] = (
+                    "Q3",
+                    tech.forecast_monthly_sales(monthly_sales, horizon=4),
+                )
+
+        if "demo_sklearn_single" in st.session_state:
+            q_tag, res = st.session_state["demo_sklearn_single"]
+            if q_tag == "Q1":
+                st.metric("Decision Tree Accuracy", f"{res['accuracy']:.2%}")
+                st.dataframe(res["feature_importances"], width="stretch", hide_index=True)
+            elif q_tag == "Q2":
+                st.metric("K-Means Silhouette Score (k=4)", f"{res['silhouette_score']:.4f}")
+                st.dataframe(res["summary"], width="stretch", hide_index=True)
+            else:
+                st.metric("Next-Month Demand Forecast", f"₹{res['forecast']['trend_forecast'].iloc[0]:,.0f}")
+                st.dataframe(res["forecast"], width="stretch", hide_index=True)
+        elif "demo_sklearn_res" in st.session_state:
             sk = st.session_state["demo_sklearn_res"]
             c1, c2, c3 = st.columns(3)
             c1.metric("Decision Tree Accuracy", f"{sk['clf']['accuracy']:.2%}")
             c2.metric("K-Means Silhouette (k=4)", f"{sk['km']['silhouette_score']:.4f}")
             c3.metric("Next-Month Demand Forecast", f"₹{sk['fc']['forecast']['trend_forecast'].iloc[0]:,.0f}")
 
-            t1, t2, t3 = st.tabs(["Decision Tree Output", "K-Means Clusters", "Demand Prediction"])
-            with t1:
-                st.dataframe(sk["clf"]["feature_importances"], width="stretch", hide_index=True)
-            with t2:
-                st.dataframe(sk["km"]["summary"], width="stretch", hide_index=True)
-            with t3:
-                st.dataframe(sk["fc"]["forecast"], width="stretch", hide_index=True)
-
     # --- 4. MLxtend ---
     with tabs[3]:
         st.markdown("**MLxtend (Apriori)** — Finds products frequently bought together using Support, Confidence, and Lift.")
+        ap_queries = {
+            "Q1: Standard Rules (Sup ≥ 0.03, Conf ≥ 0.35)": (0.03, 0.35, 2),
+            "Q2: High-Confidence Rules (Sup ≥ 0.02, Conf ≥ 0.50)": (0.02, 0.50, 2),
+            "Q3: 3-Item Combos (Sup ≥ 0.015, Conf ≥ 0.30)": (0.015, 0.30, 3),
+        }
+        ap_choice = st.radio("Select Apriori Demo Query", list(ap_queries.keys()), horizontal=True, key="ap_q_choice")
+        sup, conf, mlen = ap_queries[ap_choice]
         st.code(
-            "frequent_itemsets = apriori(basket, min_support=0.03, use_colnames=True)\n"
-            "rules = association_rules(frequent_itemsets, metric='confidence', min_threshold=0.35)",
+            f"ap_res = tech.run_apriori(transactions_clean, min_support={sup}, min_confidence={conf}, max_len={mlen})",
             language="python",
         )
-        if st.button("Run Demo: Run Apriori", key="demo_mlxtend", type="primary"):
+        if st.button("Run Selected Query", key="demo_mlxtend", type="primary"):
             st.session_state["demo_mlxtend_res"] = tech.run_apriori(
-                transactions_clean, min_support=0.03, min_confidence=0.35, max_len=2
+                transactions_clean, min_support=sup, min_confidence=conf, max_len=mlen
             )
 
         if "demo_mlxtend_res" in st.session_state:
             ap_res = st.session_state["demo_mlxtend_res"]
             if ap_res["rules"].empty:
-                st.warning("No rules found.")
+                st.warning("No rules found for this threshold.")
             else:
                 st.dataframe(
                     ap_res["rules"][["antecedent", "consequent", "support", "confidence", "lift"]].head(8),
@@ -392,17 +454,19 @@ elif section.startswith("2."):
     # --- 5. VADER ---
     with tabs[4]:
         st.markdown("**VADER** — Scores customer review text into Positive, Negative, or Neutral sentiment.")
+        vader_presets = {
+            "Q1: Positive Review": "Amazing phone with super fast delivery and great battery life!",
+            "Q2: Negative Review": "Worst experience! Defective item, poor quality and slow support.",
+            "Q3: Neutral Review": "Product is okay for the price, delivery took a bit longer.",
+        }
+        v_choice = st.radio("Select Sample Review Query", list(vader_presets.keys()), horizontal=True, key="vader_q_choice")
+        rev_text = st.text_input("Review Text (editable):", vader_presets[v_choice], key=f"demo_vader_text_{v_choice[:2]}")
         st.code(
             "scores = analyzer.polarity_scores(review_text)\n"
             "sentiment = 'Positive' if scores['compound'] > 0 else 'Negative'",
             language="python",
         )
-        rev_text = st.text_input(
-            "Enter a customer review:",
-            "Amazing phone with fast delivery and great battery life!",
-            key="demo_vader_text",
-        )
-        if st.button("Run Demo: Analyse Sentiment", key="demo_vader", type="primary"):
+        if st.button("Run Selected Query", key="demo_vader", type="primary"):
             mini_df = pd.DataFrame([{"review_text": rev_text, "sentiment_label": "Positive"}])
             st.session_state["demo_vader_res"] = tech.analyze_reviews(mini_df)["scored_reviews"].iloc[0].to_dict()
 
@@ -412,31 +476,40 @@ elif section.startswith("2."):
 
     # --- 6. Plotly ---
     with tabs[5]:
-        st.markdown("**Plotly** — Interactive sales chart with hover tooltips, zooming, and panning.")
-        st.code(
-            "fig = px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)\n"
-            "st.plotly_chart(fig, use_container_width=True)",
-            language="python",
-        )
+        st.markdown("**Plotly** — Interactive charts with hover tooltips, zooming, and panning.")
+        pl_queries = {
+            "Q1: Monthly Revenue Trend (Line)": "px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)",
+            "Q2: Monthly Order Volume (Bar)": "px.bar(monthly_sales, x='year_month', y='total_orders')",
+            "Q3: Category Revenue Breakdown (Bar)": "px.bar(cat_rev, x='category', y='total_amount')",
+        }
+        pl_choice = st.radio("Select Plotly Demo Chart", list(pl_queries.keys()), horizontal=True, key="pl_q_choice")
+        st.code(pl_queries[pl_choice], language="python")
+
+        if pl_choice.startswith("Q1"):
+            plot_df, x_col, y_col, kind = monthly_sales, "year_month", "total_revenue", "line"
+        elif pl_choice.startswith("Q2"):
+            plot_df, x_col, y_col, kind = monthly_sales, "year_month", "total_orders", "bar"
+        else:
+            plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
+            x_col, y_col, kind = "category", "total_amount", "bar"
+
         try:
             import plotly.express as px  # type: ignore
 
-            fig = px.line(
-                monthly_sales,
-                x="year_month",
-                y="total_revenue",
-                markers=True,
-                title="Flipkart Monthly Revenue (Hover & Zoom Enabled)",
+            fig = (
+                px.line(plot_df, x=x_col, y=y_col, markers=True, title=pl_choice)
+                if kind == "line"
+                else px.bar(plot_df, x=x_col, y=y_col, title=pl_choice)
             )
             st.plotly_chart(fig, width="stretch")
         except ImportError:
+            base = alt.Chart(plot_df)
+            mark = base.mark_line(point=True, color="#00B386") if kind == "line" else base.mark_bar(color="#00B386")
             chart = (
-                alt.Chart(monthly_sales)
-                .mark_line(point=True, color="#2874f0")
-                .encode(
-                    x=alt.X("year_month:N", title="Month"),
-                    y=alt.Y("total_revenue:Q", title="Total Revenue (INR)"),
-                    tooltip=["year_month", alt.Tooltip("total_revenue:Q", format=",.2f"), "total_orders"],
+                mark.encode(
+                    x=alt.X(f"{x_col}:N", title=x_col),
+                    y=alt.Y(f"{y_col}:Q", title=y_col),
+                    tooltip=[x_col, alt.Tooltip(f"{y_col}:Q", format=",.2f")],
                 )
                 .properties(height=280)
                 .interactive()
@@ -445,22 +518,36 @@ elif section.startswith("2."):
 
     # --- 7. Streamlit ---
     with tabs[6]:
-        st.markdown("**Streamlit** — Interactive UI widgets (`selectbox`, `slider`, `text_input`, `button`) filtering `products.csv` live.")
+        st.markdown("**Streamlit** — Interactive UI widgets (`radio`, `selectbox`, `slider`, `text_input`) filtering `products.csv` live.")
+        st_queries = {
+            "Q1: Mobiles under ₹30,000": ("Mobiles", 0, 30000, ""),
+            "Q2: Premium Electronics (≥ ₹20,000)": ("Electronics", 20000, 100000, ""),
+            "Q3: Custom Interactive Filter": None,
+        }
+        st_choice = st.radio("Select Streamlit Demo Preset", list(st_queries.keys()), horizontal=True, key="st_q_choice")
         st.code(
             "cat = st.selectbox('Category', categories)\n"
-            "min_price = st.slider('Min Price', 0, 50000, 1000)\n"
-            "keyword = st.text_input('Search Product')",
+            "filtered = products[(products['category'] == cat) & (products['base_price'] >= min_p)]",
             language="python",
         )
-        w1, w2, w3 = st.columns(3)
-        sel_cat = w1.selectbox("Category", sorted(products["category"].unique()), key="demo_st_cat")
-        min_p = w2.slider("Min Price (INR)", 0, 50000, 1000, step=500, key="demo_st_slider")
-        kw = w3.text_input("Search Keyword", "", key="demo_st_kw")
-        filtered = products[
-            (products["category"] == sel_cat)
-            & (products["base_price"] >= min_p)
-            & (products["product_name"].str.contains(kw, case=False, na=False))
-        ]
+        preset = st_queries[st_choice]
+        if preset is not None:
+            sel_cat, min_p, max_p, kw = preset
+            filtered = products[
+                (products["category"] == sel_cat)
+                & (products["base_price"] >= min_p)
+                & (products["base_price"] <= max_p)
+            ]
+        else:
+            w1, w2, w3 = st.columns(3)
+            sel_cat = w1.selectbox("Category", sorted(products["category"].unique()), key="demo_st_cat")
+            min_p = w2.slider("Min Price (INR)", 0, 50000, 1000, step=500, key="demo_st_slider")
+            kw = w3.text_input("Search Keyword", "", key="demo_st_kw")
+            filtered = products[
+                (products["category"] == sel_cat)
+                & (products["base_price"] >= min_p)
+                & (products["product_name"].str.contains(kw, case=False, na=False))
+            ]
         st.dataframe(filtered[["product_name", "brand", "base_price", "avg_rating"]], width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
