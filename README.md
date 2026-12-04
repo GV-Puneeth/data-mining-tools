@@ -1,6 +1,6 @@
-# Flipkart Data Mining Lab
+# Data Mining Tools
 
-An interactive e-commerce Data Mining workbench built with **Streamlit**, **Pandas**, **NumPy**, **Altair**, and **SQLite**.
+An interactive e-commerce Data Mining workbench (inspired by Flipkart) built with **Streamlit**, **Pandas**, **NumPy**, **Altair**, and **SQLite**.
 
 ## Project Structure
 
