@@ -594,28 +594,42 @@ elif section.startswith("2."):
     # --- 6. Plotly ---
     with tabs[5]:
         st.markdown("**Plotly** — Interactive Line, Bar, and Circle (Donut) charts with hover tooltips & zoom.")
-        pl_queries = {
-            "Q1: Monthly Revenue (Line Graph)": "px.line(monthly_sales, x='year_month', y='total_revenue', markers=True)",
-            "Q2: Category Revenue (Bar Graph)": "px.bar(cat_rev, x='category', y='total_amount')",
-            "Q3: Category Share (Circle / Donut Graph)": "px.pie(cat_rev, names='category', values='total_amount', hole=0.45)",
-        }
-        pl_choice = st.radio("Select Plotly Chart Type", list(pl_queries.keys()), horizontal=True, key="pl_q_choice")
-        st.code(pl_queries[pl_choice], language="python")
+        pl_col_l, pl_col_r = st.columns([1.6, 1.0])
+        with pl_col_l:
+            pl_choice = st.radio(
+                "Select Plotly Data Query",
+                ["Q1: Monthly Revenue", "Q2: Monthly Order Volume", "Q3: Category Revenue"],
+                horizontal=True,
+                key="pl_q_choice",
+            )
+        with pl_col_r:
+            chart_type = st.selectbox(
+                "Choose Graph Type",
+                ["Bar", "Line", "Circle (Donut)"],
+                key="pl_chart_type",
+            )
 
         if pl_choice.startswith("Q1"):
-            plot_df, x_col, y_col, kind = monthly_sales, "year_month", "total_revenue", "line"
+            plot_df, x_col, y_col, df_name = monthly_sales, "year_month", "total_revenue", "monthly_sales"
         elif pl_choice.startswith("Q2"):
-            plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
-            x_col, y_col, kind = "category", "total_amount", "bar"
+            plot_df, x_col, y_col, df_name = monthly_sales, "year_month", "total_orders", "monthly_sales"
         else:
             plot_df = transactions_clean.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False)
-            x_col, y_col, kind = "category", "total_amount", "circle"
+            x_col, y_col, df_name = "category", "total_amount", "cat_rev"
+
+        kind = "circle" if chart_type.startswith("Circle") else chart_type.lower()
+        if kind == "line":
+            st.code(f"px.line({df_name}, x='{x_col}', y='{y_col}', markers=True)", language="python")
+        elif kind == "bar":
+            st.code(f"px.bar({df_name}, x='{x_col}', y='{y_col}')", language="python")
+        else:
+            st.code(f"px.pie({df_name}, names='{x_col}', values='{y_col}', hole=0.45)", language="python")
 
         st.caption("Input Data Table:")
         st.dataframe(plot_df.head(6), width="stretch", hide_index=True)
 
         if st.button("Run Selected Query", key="demo_plotly", type="primary"):
-            st.session_state["demo_plotly_res"] = (plot_df, x_col, y_col, kind, pl_choice)
+            st.session_state["demo_plotly_res"] = (plot_df, x_col, y_col, kind, f"{pl_choice} ({chart_type})")
 
         if "demo_plotly_res" in st.session_state:
             p_df, px_col, py_col, p_kind, p_title = st.session_state["demo_plotly_res"]
