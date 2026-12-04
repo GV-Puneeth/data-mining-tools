@@ -307,7 +307,14 @@ elif section.startswith("2."):
             if pd_choice.startswith("Q1"):
                 pd_target = st.selectbox(
                     "Choose Option",
-                    ["age (Median Imputation)", "transactions (Drop Duplicates)", "customers (Full Audit)"],
+                    [
+                        "age (Median Imputation)",
+                        "city (Mode Imputation)",
+                        "membership_tier (Mode Imputation)",
+                        "gender (Mode Imputation)",
+                        "transactions (Drop Duplicates)",
+                        "All Columns (Full Audit)",
+                    ],
                     key="pd_target_q1",
                 )
             elif pd_choice.startswith("Q2"):
@@ -324,9 +331,12 @@ elif section.startswith("2."):
                 )
 
         if pd_choice.startswith("Q1"):
-            if pd_target.startswith("age"):
+            col_name = pd_target.split(" ")[0]
+            if col_name == "age":
                 code_str = "df['age'] = df['age'].fillna(df['age'].median())"
-            elif pd_target.startswith("transactions"):
+            elif col_name in {"city", "membership_tier", "gender"}:
+                code_str = f"df['{col_name}'] = df['{col_name}'].fillna(df['{col_name}'].mode()[0])"
+            elif col_name == "transactions":
                 code_str = "transactions_clean = transactions.drop_duplicates()"
             else:
                 code_str = "cleaned = tech.preprocess_data(customers, transactions)"
@@ -342,16 +352,26 @@ elif section.startswith("2."):
         st.caption("Required Input Data Table (Before Running Query):")
         raw_cust = datasets["customers"]
         if pd_choice.startswith("Q1"):
-            if pd_target.startswith("age"):
+            col_name = pd_target.split(" ")[0]
+            if col_name == "age":
                 m1, m2 = st.columns(2)
                 m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
                 m2.metric("Median `age`", f"{raw_cust['age'].median():.1f}")
                 st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
-            elif pd_target.startswith("transactions"):
+            elif col_name in {"city", "membership_tier", "gender"}:
+                m1, m2 = st.columns(2)
+                m1.metric(f"Missing `{col_name}` Values (Raw)", int(raw_cust[col_name].isna().sum()))
+                m2.metric(f"Most Frequent `{col_name}` (Mode)", str(raw_cust[col_name].mode()[0]))
+                st.dataframe(raw_cust[["customer_id", col_name, "age"]].head(5), width="stretch", hide_index=True)
+            elif col_name == "transactions":
                 st.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
                 st.dataframe(datasets["transactions"][["order_id", "customer_id", "product_name", "total_amount"]].head(5), width="stretch", hide_index=True)
             else:
-                st.dataframe(raw_cust.head(5), width="stretch", hide_index=True)
+                null_summary = pd.DataFrame({
+                    "column": raw_cust.columns,
+                    "missing_count": [int(raw_cust[c].isna().sum()) for c in raw_cust.columns],
+                })
+                st.dataframe(null_summary, width="stretch", hide_index=True)
         elif pd_choice.startswith("Q2"):
             st.dataframe(customers_clean[["customer_id", pd_target, "age"]].head(5), width="stretch", hide_index=True)
         else:
@@ -359,7 +379,15 @@ elif section.startswith("2."):
 
         if st.button("Run Selected Query", key="demo_pandas", type="primary"):
             if pd_choice.startswith("Q1"):
-                st.session_state["demo_pandas_res"] = ("Q1", pd_target, tech.preprocess_data(datasets["customers"], datasets["transactions"]))
+                col_name = pd_target.split(" ")[0]
+                if col_name in {"city", "membership_tier", "gender"}:
+                    df_copy = raw_cust.copy()
+                    mode_val = df_copy[col_name].mode()[0]
+                    before_n = int(df_copy[col_name].isna().sum())
+                    df_copy[col_name] = df_copy[col_name].fillna(mode_val)
+                    st.session_state["demo_pandas_res"] = ("Q1_COL", col_name, {"before": before_n, "after": int(df_copy[col_name].isna().sum()), "fill_val": mode_val, "df": df_copy})
+                else:
+                    st.session_state["demo_pandas_res"] = ("Q1", pd_target, tech.preprocess_data(datasets["customers"], datasets["transactions"]))
             elif pd_choice.startswith("Q2"):
                 grp_df = customers_clean[pd_target].value_counts().reset_index()
                 grp_df.columns = [pd_target, "customer_count"]
@@ -386,6 +414,12 @@ elif section.startswith("2."):
                     f"{res_obj['missing_after']['customers_age_nulls']} (median = {res_obj['median_age_imputed']:.1f})."
                 )
                 st.dataframe(res_obj["customers_clean"].head(5), width="stretch", hide_index=True)
+            elif q_tag == "Q1_COL":
+                st.success(
+                    f"Checked & cleaned `{q_tgt}`! Missing values: {res_obj['before']} → {res_obj['after']} "
+                    f"(mode = `{res_obj['fill_val']}`)."
+                )
+                st.dataframe(res_obj["df"][["customer_id", q_tgt, "age"]].head(5), width="stretch", hide_index=True)
             else:
                 st.dataframe(res_obj, width="stretch", hide_index=True)
 
