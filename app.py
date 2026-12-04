@@ -109,6 +109,7 @@ if is_light:
             padding: 0.12rem 0.35rem;
             border-radius: 4px;
         }
+        [data-stale="true"] { opacity: 1 !important; transition: none !important; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -173,6 +174,7 @@ else:
         [data-testid="stMetricLabel"], [data-testid="stMetricValue"], [data-testid="stMetricDelta"] {
             color: #172337 !important;
         }
+        [data-stale="true"] { opacity: 1 !important; transition: none !important; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -184,8 +186,35 @@ def get_data() -> dict[str, pd.DataFrame]:
     return tech.load_datasets(DATA_DIR)
 
 
+@st.cache_data
+def get_preprocessed_data() -> dict:
+    raw = get_data()
+    return tech.preprocess_data(raw["customers"], raw["transactions"])
+
+
+@st.cache_data
+def get_rfm_table() -> pd.DataFrame:
+    return tech.compute_rfm(get_preprocessed_data()["transactions_clean"])
+
+
+@st.cache_data
+def get_applications_summary() -> dict:
+    d = get_data()
+    p = get_preprocessed_data()
+    cust = p["customers_clean"]
+    tx = p["transactions_clean"]
+    return {
+        "clf": tech.run_classification(cust, tx, model_type="Decision Tree"),
+        "km": tech.run_kmeans_rfm(get_rfm_table(), k=4),
+        "ap": tech.run_apriori(tx, min_support=0.03, min_confidence=0.35, max_len=2),
+        "fc": tech.forecast_monthly_sales(d["monthly_sales"], horizon=3),
+        "anom": tech.detect_transaction_anomalies(tx, z_threshold=3.0),
+        "nlp": tech.analyze_reviews(d["reviews"]),
+    }
+
+
 datasets = get_data()
-prep = tech.preprocess_data(datasets["customers"], datasets["transactions"])
+prep = get_preprocessed_data()
 customers_clean = prep["customers_clean"]
 transactions_clean = prep["transactions_clean"]
 products = datasets["products"]
@@ -302,7 +331,7 @@ elif section.startswith("2."):
         )
         st.session_state["demo_sklearn_res"] = {
             "clf": tech.run_classification(customers_clean, transactions_clean, model_type="Decision Tree"),
-            "km": tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4),
+            "km": tech.run_kmeans_rfm(get_rfm_table(), k=4),
             "fc": tech.forecast_monthly_sales(monthly_sales, horizon=3),
         }
         st.session_state["demo_mlxtend_res"] = tech.run_apriori(
@@ -508,7 +537,7 @@ elif section.startswith("2."):
                 "clf_res = tech.run_classification(customers_clean, transactions_clean, model_type='Decision Tree')"
             ),
             "Q2: K-Means RFM Clustering (k=4)": (
-                "km_res = tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4)"
+                "km_res = tech.run_kmeans_rfm(get_rfm_table(), k=4)"
             ),
             "Q3: Demand Prediction (4 Months)": (
                 "fc_res = tech.forecast_monthly_sales(monthly_sales, horizon=4)"
@@ -521,7 +550,7 @@ elif section.startswith("2."):
         if sk_choice.startswith("Q1"):
             st.dataframe(customers_clean[["customer_id", "age", "is_plus_member", "city"]].head(5), width="stretch", hide_index=True)
         elif sk_choice.startswith("Q2"):
-            st.dataframe(tech.compute_rfm(transactions_clean).head(5), width="stretch", hide_index=True)
+            st.dataframe(get_rfm_table().head(5), width="stretch", hide_index=True)
         else:
             st.dataframe(monthly_sales[["year_month", "total_revenue", "total_orders", "avg_discount"]].head(5), width="stretch", hide_index=True)
 
@@ -534,7 +563,7 @@ elif section.startswith("2."):
             elif sk_choice.startswith("Q2"):
                 st.session_state["demo_sklearn_single"] = (
                     "Q2",
-                    tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4),
+                    tech.run_kmeans_rfm(get_rfm_table(), k=4),
                 )
             else:
                 st.session_state["demo_sklearn_single"] = (
@@ -686,7 +715,7 @@ elif section.startswith("2."):
                         .properties(height=300)
                     )
                 else:
-                    mark = base.mark_line(point=True, color="#00B386") if p_kind == "line" else base.mark_bar(color="#00B386")
+                    mark = base.mark_line(point=True, color="#2874F0") if p_kind == "line" else base.mark_bar(color="#2874F0")
                     chart = (
                         mark.encode(
                             x=alt.X(f"{px_col}:N", title=px_col),
@@ -748,12 +777,13 @@ else:
     st.subheader("3. Data Mining Applications in E-Commerce")
     st.caption("Concise summary of the six core techniques implemented in `techniques.py`.")
 
-    clf_ex = tech.run_classification(customers_clean, transactions_clean, model_type="Decision Tree")
-    km_ex = tech.run_kmeans_rfm(tech.compute_rfm(transactions_clean), k=4)
-    ap_ex = tech.run_apriori(transactions_clean, min_support=0.03, min_confidence=0.35, max_len=2)
-    fc_ex = tech.forecast_monthly_sales(monthly_sales, horizon=3)
-    anom_ex = tech.detect_transaction_anomalies(transactions_clean, z_threshold=3.0)
-    nlp_ex = tech.analyze_reviews(reviews)
+    apps_res = get_applications_summary()
+    clf_ex = apps_res["clf"]
+    km_ex = apps_res["km"]
+    ap_ex = apps_res["ap"]
+    fc_ex = apps_res["fc"]
+    anom_ex = apps_res["anom"]
+    nlp_ex = apps_res["nlp"]
 
     top_rule = (
         f"{ap_ex['rules'].iloc[0]['antecedent']} → {ap_ex['rules'].iloc[0]['consequent']} "
