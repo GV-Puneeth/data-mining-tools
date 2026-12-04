@@ -294,55 +294,95 @@ elif section.startswith("2."):
 
     # --- 1. Pandas ---
     with tabs[0]:
-        st.markdown("**Pandas** — Loads CSVs into DataFrames, cleans missing/duplicate values, and aggregates data.")
-        pd_queries = {
-            "Q1: Clean Missing Ages & Duplicates": (
-                "cleaned = tech.preprocess_data(customers, transactions)\n"
-                "# Imputes missing age with median and drops duplicate rows"
-            ),
-            "Q2: Top 5 Cities by Customer Count": (
-                "customers_clean['city'].value_counts().head(5).reset_index()"
-            ),
-            "Q3: Category Avg Order & Return Rate": (
-                "transactions_clean.groupby('category', as_index=False).agg(\n"
-                "    avg_amount=('total_amount', 'mean'), return_rate=('is_returned', 'mean'))"
-            ),
-        }
-        pd_choice = st.radio("Select Pandas Demo Query", list(pd_queries.keys()), horizontal=True, key="pd_q_choice")
-        st.code(pd_queries[pd_choice], language="python")
+        st.markdown("**Pandas** — Loads CSVs into DataFrames, cleans missing/duplicate values, and aggregates by column.")
+        pd_col_l, pd_col_r = st.columns([1.6, 1.0])
+        with pd_col_l:
+            pd_choice = st.radio(
+                "Select Pandas Demo Query",
+                ["Q1: Clean Missing / Duplicates", "Q2: Group & Count by Column", "Q3: Order & Return Stats"],
+                horizontal=True,
+                key="pd_q_choice",
+            )
+        with pd_col_r:
+            if pd_choice.startswith("Q1"):
+                pd_target = st.selectbox(
+                    "Choose Option",
+                    ["age (Median Imputation)", "transactions (Drop Duplicates)", "customers (Full Audit)"],
+                    key="pd_target_q1",
+                )
+            elif pd_choice.startswith("Q2"):
+                pd_target = st.selectbox(
+                    "Choose Column",
+                    ["city", "membership_tier", "gender"],
+                    key="pd_target_q2",
+                )
+            else:
+                pd_target = st.selectbox(
+                    "Choose Group Column",
+                    ["category", "payment_method"],
+                    key="pd_target_q3",
+                )
 
-        st.caption("Input Data Preview (Before Running Query):")
+        if pd_choice.startswith("Q1"):
+            if pd_target.startswith("age"):
+                code_str = "df['age'] = df['age'].fillna(df['age'].median())"
+            elif pd_target.startswith("transactions"):
+                code_str = "transactions_clean = transactions.drop_duplicates()"
+            else:
+                code_str = "cleaned = tech.preprocess_data(customers, transactions)"
+        elif pd_choice.startswith("Q2"):
+            code_str = f"customers_clean['{pd_target}'].value_counts().reset_index()"
+        else:
+            code_str = (
+                f"transactions_clean.groupby('{pd_target}', as_index=False).agg(\n"
+                "    avg_order_inr=('total_amount', 'mean'), return_rate_pct=('is_returned', 'mean'))"
+            )
+        st.code(code_str, language="python")
+
+        st.caption("Required Input Data Table (Before Running Query):")
         raw_cust = datasets["customers"]
         if pd_choice.startswith("Q1"):
-            m1, m2 = st.columns(2)
-            m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
-            m2.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
-            st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
+            if pd_target.startswith("age"):
+                m1, m2 = st.columns(2)
+                m1.metric("Missing `age` Values (Raw)", int(raw_cust["age"].isna().sum()))
+                m2.metric("Median `age`", f"{raw_cust['age'].median():.1f}")
+                st.dataframe(raw_cust[raw_cust["age"].isna()].head(5), width="stretch", hide_index=True)
+            elif pd_target.startswith("transactions"):
+                st.metric("Duplicate Rows (Transactions)", int(datasets["transactions"].duplicated().sum()))
+                st.dataframe(datasets["transactions"][["order_id", "customer_id", "product_name", "total_amount"]].head(5), width="stretch", hide_index=True)
+            else:
+                st.dataframe(raw_cust.head(5), width="stretch", hide_index=True)
         elif pd_choice.startswith("Q2"):
-            st.dataframe(customers_clean[["customer_id", "city", "membership_tier", "age"]].head(5), width="stretch", hide_index=True)
+            st.dataframe(customers_clean[["customer_id", pd_target, "age"]].head(5), width="stretch", hide_index=True)
         else:
-            st.dataframe(transactions_clean[["order_id", "category", "total_amount", "is_returned"]].head(5), width="stretch", hide_index=True)
+            st.dataframe(transactions_clean[["order_id", pd_target, "total_amount", "is_returned"]].head(5), width="stretch", hide_index=True)
 
         if st.button("Run Selected Query", key="demo_pandas", type="primary"):
             if pd_choice.startswith("Q1"):
-                st.session_state["demo_pandas_res"] = ("Q1", tech.preprocess_data(datasets["customers"], datasets["transactions"]))
+                st.session_state["demo_pandas_res"] = ("Q1", pd_target, tech.preprocess_data(datasets["customers"], datasets["transactions"]))
             elif pd_choice.startswith("Q2"):
-                city_df = customers_clean["city"].value_counts().head(5).reset_index()
-                city_df.columns = ["city", "customer_count"]
-                st.session_state["demo_pandas_res"] = ("Q2", city_df)
+                grp_df = customers_clean[pd_target].value_counts().reset_index()
+                grp_df.columns = [pd_target, "customer_count"]
+                st.session_state["demo_pandas_res"] = ("Q2", pd_target, grp_df)
             else:
-                cat_df = transactions_clean.groupby("category", as_index=False).agg(
+                agg_df = transactions_clean.groupby(pd_target, as_index=False).agg(
+                    orders=("order_id", "nunique"),
                     avg_order_inr=("total_amount", "mean"),
                     return_rate_pct=("is_returned", lambda s: round(100 * s.mean(), 2)),
-                ).round(2)
-                st.session_state["demo_pandas_res"] = ("Q3", cat_df)
+                ).round(2).sort_values("orders", ascending=False)
+                st.session_state["demo_pandas_res"] = ("Q3", pd_target, agg_df)
 
         if "demo_pandas_res" in st.session_state:
             st.caption("Query Output:")
-            q_tag, res_obj = st.session_state["demo_pandas_res"]
+            res_tuple = st.session_state["demo_pandas_res"]
+            if len(res_tuple) == 3:
+                q_tag, q_tgt, res_obj = res_tuple
+            else:
+                q_tag, res_obj = res_tuple
+                q_tgt = "age"
             if q_tag == "Q1":
                 st.success(
-                    f"Cleaned! Missing `age` values: {res_obj['missing_before']['customers_age_nulls']} → "
+                    f"Cleaned ({q_tgt})! Missing `age` values: {res_obj['missing_before']['customers_age_nulls']} → "
                     f"{res_obj['missing_after']['customers_age_nulls']} (median = {res_obj['median_age_imputed']:.1f})."
                 )
                 st.dataframe(res_obj["customers_clean"].head(5), width="stretch", hide_index=True)
