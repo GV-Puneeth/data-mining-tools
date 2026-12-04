@@ -103,10 +103,11 @@ if is_light:
             background-color: #FFFFFF;
             border-radius: 6px;
         }
-        :not(pre) > code {
+        :not(pre) > code, [data-testid="stSidebar"] code {
             background-color: #EEF3FF !important;
             color: #1B5BD6 !important;
-            padding: 0.12rem 0.35rem;
+            font-weight: 700;
+            padding: 0.12rem 0.4rem;
             border-radius: 4px;
         }
         [data-stale="true"] { opacity: 1 !important; transition: none !important; }
@@ -173,6 +174,19 @@ else:
         }
         [data-testid="stMetricLabel"], [data-testid="stMetricValue"], [data-testid="stMetricDelta"] {
             color: #172337 !important;
+        }
+        [data-testid="stSidebar"] code {
+            background-color: #2874F0 !important;
+            color: #FFE500 !important;
+            font-weight: 700;
+            padding: 0.12rem 0.4rem;
+            border-radius: 4px;
+        }
+        :not(pre) > code {
+            background-color: #E0EAFF !important;
+            color: #172337 !important;
+            padding: 0.12rem 0.35rem;
+            border-radius: 4px;
         }
         [data-stale="true"] { opacity: 1 !important; transition: none !important; }
         </style>
