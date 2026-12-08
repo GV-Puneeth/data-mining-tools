@@ -20,6 +20,11 @@ Thumbs.db
 .env
 .env.*
 
+# Large raw & processed Olist dataset binaries (rebuilt via data/loader.py)
+data/raw/*.csv
+data/processed/*.csv
+data/processed/*.db
+
 # Temporary & log files
 *.tmp
 *.temp

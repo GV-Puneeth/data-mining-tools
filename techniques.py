@@ -1,66 +1,99 @@
-"""Core Data Mining techniques for the Flipkart Data Mining Lab.
+"""Core Data Mining & Preprocessing Engine for the Olist E-Commerce Analytics Platform.
 
-Implemented cleanly with NumPy, Pandas, and SQLite3:
-1. Data Preprocessing & Quality Audit
-2. RFM Feature Engineering & K-Means++ Customer Segmentation
-3. Apriori Market Basket Association Rule Mining
-4. Classification (Decision Tree, Gaussian Naive Bayes, KNN)
-5. Time-Series Sales Forecasting (Trend + Moving Average + Exponential Smoothing)
-6. Review Text & Sentiment Mining (Lexicon Scoring + TF-IDF Keywords)
-7. Transaction Anomaly Detection (Z-Score & IQR)
-8. Read-only SQLite Warehouse Querying
+Adapts the existing techniques.py architecture to the real Brazilian E-Commerce
+Public Dataset by Olist using Pandas, NumPy, SQLite3, Scikit-learn, MLxtend, and VADER.
 """
 
 from __future__ import annotations
 
-import math
 import os
-import re
 import sqlite3
-from collections import Counter
-from itertools import combinations
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from mlxtend.frequent_patterns import apriori, association_rules
+from mlxtend.preprocessing import TransactionEncoder
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    silhouette_score,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 
 # ---------------------------------------------------------------------------
-# 1. Data Loading & Preprocessing
+# 1. Data Loading & Preprocessing Audit
 # ---------------------------------------------------------------------------
 
 def load_datasets(data_dir: str) -> dict[str, pd.DataFrame]:
-    """Load all Flipkart CSV datasets from ``data_dir``."""
+    """Load processed Olist datasets from ``data/processed`` (or ``data_dir``)."""
+    proc_dir = os.path.join(data_dir, "processed") if os.path.isdir(os.path.join(data_dir, "processed")) else data_dir
     return {
-        "customers": pd.read_csv(os.path.join(data_dir, "customers.csv")),
-        "products": pd.read_csv(os.path.join(data_dir, "products.csv")),
-        "transactions": pd.read_csv(os.path.join(data_dir, "transactions.csv")),
-        "monthly_sales": pd.read_csv(os.path.join(data_dir, "monthly_sales.csv")),
-        "reviews": pd.read_csv(os.path.join(data_dir, "reviews.csv")),
+        "customers": pd.read_csv(os.path.join(proc_dir, "customers.csv")),
+        "products": pd.read_csv(os.path.join(proc_dir, "products.csv")),
+        "transactions": pd.read_csv(os.path.join(proc_dir, "transactions.csv")),
+        "monthly_sales": pd.read_csv(os.path.join(proc_dir, "monthly_sales.csv")),
+        "reviews": pd.read_csv(os.path.join(proc_dir, "reviews.csv")),
+        "cancelled_orders": pd.read_csv(os.path.join(proc_dir, "cancelled_orders.csv")),
     }
+
+
+def load_raw_csv(raw_dir: str, filename: str) -> pd.DataFrame:
+    """Load a single raw Olist CSV file from ``data/raw``."""
+    return pd.read_csv(os.path.join(raw_dir, filename))
+
+
+def get_missing_value_audit(df: pd.DataFrame) -> pd.DataFrame:
+    """Return per-column missing count, percentage, and dtype."""
+    null_counts = df.isna().sum()
+    return pd.DataFrame({
+        "column": df.columns,
+        "dtype": [str(df[c].dtype) for c in df.columns],
+        "missing_count": [int(null_counts[c]) for c in df.columns],
+        "missing_pct": [round(100.0 * float(null_counts[c]) / max(len(df), 1), 2) for c in df.columns],
+    }).sort_values("missing_count", ascending=False).reset_index(drop=True)
 
 
 def preprocess_data(
     customers: pd.DataFrame,
     transactions: pd.DataFrame,
 ) -> dict[str, Any]:
-    """Audit data quality, impute missing values, and compute clean summaries."""
+    """Audit missing values & duplicates and return cleaned DataFrames."""
     cust = customers.copy()
     tx = transactions.copy()
 
     missing_before = {
-        "customers_age_nulls": int(cust["age"].isna().sum()),
+        "customers_nulls": int(cust.isna().sum().sum()),
         "transactions_nulls": int(tx.isna().sum().sum()),
         "duplicate_rows": int(tx.duplicated().sum()),
     }
 
-    median_age = float(cust["age"].median())
-    cust["age"] = cust["age"].fillna(median_age)
     tx = tx.drop_duplicates().reset_index(drop=True)
-    tx["order_date"] = pd.to_datetime(tx["order_date"])
+    for num_col in ["price", "freight_value", "total_amount", "product_weight_g", "delivery_days"]:
+        if num_col in tx.columns and tx[num_col].isna().any():
+            tx[num_col] = tx[num_col].fillna(float(tx[num_col].median()))
+
+    for cat_col in ["category", "payment_method", "customer_state", "customer_city"]:
+        if cat_col in tx.columns and tx[cat_col].isna().any():
+            tx[cat_col] = tx[cat_col].fillna("Unknown")
+
+    if "order_purchase_timestamp" in tx.columns:
+        tx["order_purchase_timestamp"] = pd.to_datetime(tx["order_purchase_timestamp"], errors="coerce")
 
     missing_after = {
-        "customers_age_nulls": int(cust["age"].isna().sum()),
+        "customers_nulls": int(cust.isna().sum().sum()),
         "transactions_nulls": int(tx.isna().sum().sum()),
         "duplicate_rows": int(tx.duplicated().sum()),
     }
@@ -68,99 +101,144 @@ def preprocess_data(
     return {
         "customers_clean": cust,
         "transactions_clean": tx,
-        "median_age_imputed": median_age,
         "missing_before": missing_before,
         "missing_after": missing_after,
     }
 
 
+def create_engineered_features(transactions: pd.DataFrame) -> pd.DataFrame:
+    """Create analytical e-commerce features on real Olist transactions."""
+    df = transactions.copy()
+    df["freight_ratio"] = np.where(df["price"] > 0, df["freight_value"] / df["price"], 0.0).round(4)
+    df["is_high_installment"] = (df["payment_installments"] >= 6).astype(int)
+    if "order_delivered_customer_date" in df.columns and "order_estimated_delivery_date" in df.columns:
+        deliv = pd.to_datetime(df["order_delivered_customer_date"], errors="coerce")
+        est = pd.to_datetime(df["order_estimated_delivery_date"], errors="coerce")
+        df["is_late_delivery"] = (deliv > est).fillna(False).astype(int)
+    else:
+        df["is_late_delivery"] = 0
+    return df
+
+
+def discretize_feature(
+    df: pd.DataFrame,
+    column: str = "total_amount",
+    bins: int = 4,
+    strategy: str = "quantile",
+) -> pd.DataFrame:
+    """Discretize a continuous numeric column into labeled buckets."""
+    series = df[column].dropna()
+    labels = [f"Bin {i + 1}" for i in range(bins)]
+    if strategy == "quantile":
+        binned = pd.qcut(series, q=bins, labels=labels, duplicates="drop")
+    else:
+        binned = pd.cut(series, bins=bins, labels=labels, duplicates="drop")
+    summary = binned.value_counts().sort_index().reset_index()
+    summary.columns = ["bucket", "count"]
+    summary["pct"] = (100.0 * summary["count"] / max(len(series), 1)).round(2)
+    return summary
+
+
+def normalize_features(
+    df: pd.DataFrame,
+    columns: list[str],
+    method: str = "standard",
+) -> dict[str, pd.DataFrame]:
+    """Normalize numeric columns using Standard (Z-Score) or Min-Max scaling."""
+    sub = df[columns].dropna().head(5000).copy()
+    before_stats = sub.agg(["mean", "std", "min", "max"]).T.round(3).reset_index().rename(columns={"index": "feature"})
+
+    scaler = StandardScaler() if method == "standard" else MinMaxScaler()
+    scaled_arr = scaler.fit_transform(sub)
+    scaled_df = pd.DataFrame(scaled_arr, columns=columns)
+    after_stats = scaled_df.agg(["mean", "std", "min", "max"]).T.round(3).reset_index().rename(columns={"index": "feature"})
+
+    return {
+        "before_stats": before_stats,
+        "after_stats": after_stats,
+        "scaled_sample": scaled_df.head(10).round(4),
+    }
+
+
+def run_pca_reduction(
+    df: pd.DataFrame,
+    columns: list[str],
+    n_components: int = 2,
+) -> dict[str, Any]:
+    """Perform PCA dimensionality reduction on standardized numeric features."""
+    sub = df[columns].dropna().head(5000).copy()
+    X_scaled = StandardScaler().fit_transform(sub)
+    n_comp = min(n_components, len(columns))
+    pca = PCA(n_components=n_comp, random_state=42)
+    components = pca.fit_transform(X_scaled)
+    proj_df = pd.DataFrame(components, columns=[f"PC{i + 1}" for i in range(n_comp)])
+    variance_df = pd.DataFrame({
+        "component": [f"PC{i + 1}" for i in range(n_comp)],
+        "explained_variance_ratio": np.round(pca.explained_variance_ratio_, 4),
+        "cumulative_variance": np.round(np.cumsum(pca.explained_variance_ratio_), 4),
+    })
+    return {"projection": proj_df, "variance": variance_df}
+
+
+def sample_dataset(
+    df: pd.DataFrame,
+    n_rows: int = 500,
+    stratify_col: str | None = None,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Return a random or stratified sample from ``df``."""
+    n_rows = min(n_rows, len(df))
+    if stratify_col and stratify_col in df.columns:
+        frac = n_rows / max(len(df), 1)
+        return (
+            df.groupby(stratify_col, group_keys=False)
+            .apply(lambda g: g.sample(max(1, int(round(len(g) * frac))), random_state=seed))
+            .head(n_rows)
+            .reset_index(drop=True)
+        )
+    return df.sample(n=n_rows, random_state=seed).reset_index(drop=True)
+
+
 # ---------------------------------------------------------------------------
-# 2. RFM Analysis & K-Means++ Clustering
+# 2. RFM Analysis & K-Means Clustering (Scikit-learn)
 # ---------------------------------------------------------------------------
 
 def compute_rfm(transactions: pd.DataFrame) -> pd.DataFrame:
-    """Compute Recency (days), Frequency (unique orders), and Monetary (INR)."""
+    """Compute Recency (days), Frequency (unique orders), and Monetary (BRL) per unique customer."""
     tx = transactions.copy()
-    tx["order_date"] = pd.to_datetime(tx["order_date"])
-    snapshot_date = tx["order_date"].max() + pd.Timedelta(days=1)
+    tx["order_purchase_timestamp"] = pd.to_datetime(tx["order_purchase_timestamp"], errors="coerce")
+    snapshot_date = tx["order_purchase_timestamp"].max() + pd.Timedelta(days=1)
 
+    id_col = "customer_unique_id" if "customer_unique_id" in tx.columns else "customer_id"
     rfm = (
-        tx.groupby("customer_id", as_index=False)
+        tx.groupby(id_col, as_index=False)
         .agg(
-            recency=("order_date", lambda s: int((snapshot_date - s.max()).days)),
+            recency=("order_purchase_timestamp", lambda s: int((snapshot_date - s.max()).days)),
             frequency=("order_id", "nunique"),
             monetary=("total_amount", "sum"),
         )
+        .rename(columns={id_col: "customer_id"})
     )
     rfm["monetary"] = rfm["monetary"].round(2)
     return rfm
 
 
-def _silhouette_score(X: np.ndarray, labels: np.ndarray) -> float:
-    unique_labels = np.unique(labels)
-    if len(unique_labels) < 2 or len(X) <= len(unique_labels):
-        return 0.0
-    # Pairwise Euclidean distances
-    diff = X[:, None, :] - X[None, :, :]
-    dist_mat = np.sqrt((diff ** 2).sum(axis=2))
-    scores = []
-    for i in range(len(X)):
-        own_mask = labels == labels[i]
-        own_count = own_mask.sum()
-        if own_count <= 1:
-            scores.append(0.0)
-            continue
-        a_i = dist_mat[i, own_mask].sum() / (own_count - 1)
-        b_i = min(
-            dist_mat[i, labels == lbl].mean()
-            for lbl in unique_labels
-            if lbl != labels[i]
-        )
-        denom = max(a_i, b_i)
-        scores.append((b_i - a_i) / denom if denom > 0 else 0.0)
-    return float(np.mean(scores))
-
-
 def run_kmeans_rfm(
     rfm_df: pd.DataFrame,
     k: int = 4,
-    max_iter: int = 100,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Run K-Means++ clustering on log-scaled, standardized RFM features."""
-    rng = np.random.default_rng(seed)
-    features = rfm_df[["recency", "frequency", "monetary"]].to_numpy(dtype=float)
-    # Log1p transform to handle skewed monetary/frequency values
-    X_log = np.log1p(features)
-    mean = X_log.mean(axis=0)
-    std = np.where(X_log.std(axis=0) == 0, 1.0, X_log.std(axis=0))
-    X = (X_log - mean) / std
+    """Run Scikit-learn KMeans on log-scaled, standardized RFM features."""
+    X_raw = rfm_df[["recency", "frequency", "monetary"]].clip(lower=0).to_numpy(dtype=float)
+    X_log = np.log1p(X_raw)
+    X = StandardScaler().fit_transform(X_log)
 
-    n_samples = len(X)
-    k = max(2, min(k, n_samples))
+    k = max(2, min(k, len(X)))
+    km = KMeans(n_clusters=k, n_init=10, random_state=seed)
+    labels = km.fit_predict(X)
 
-    # K-Means++ initialization
-    centroids = np.empty((k, X.shape[1]), dtype=float)
-    centroids[0] = X[rng.integers(0, n_samples)]
-    for c_idx in range(1, k):
-        dists = np.min(((X[:, None, :] - centroids[None, :c_idx, :]) ** 2).sum(axis=2), axis=1)
-        probs = dists / dists.sum() if dists.sum() > 0 else np.full(n_samples, 1.0 / n_samples)
-        centroids[c_idx] = X[rng.choice(n_samples, p=probs)]
-
-    labels = np.zeros(n_samples, dtype=int)
-    for _ in range(max_iter):
-        dists = ((X[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)
-        new_labels = np.argmin(dists, axis=1)
-        if np.array_equal(new_labels, labels):
-            break
-        labels = new_labels
-        for c_idx in range(k):
-            mask = labels == c_idx
-            if mask.any():
-                centroids[c_idx] = X[mask].mean(axis=0)
-
-    inertia = float(sum(((X[labels == c] - centroids[c]) ** 2).sum() for c in range(k)))
-    silhouette = _silhouette_score(X, labels)
+    sample_n = min(5000, len(X))
+    sil = float(silhouette_score(X, labels, sample_size=sample_n, random_state=seed)) if len(np.unique(labels)) > 1 else 0.0
 
     result = rfm_df.copy()
     result["cluster"] = labels
@@ -176,7 +254,14 @@ def run_kmeans_rfm(
         .sort_values("avg_monetary", ascending=False)
         .reset_index(drop=True)
     )
-    segment_names = ["Champions", "Loyal Customers", "Potential Loyalists", "At-Risk / Hibernating", "New / Low Spend", "Occasional"]
+    segment_names = [
+        "Champions",
+        "Loyal Customers",
+        "Potential Loyalists",
+        "At-Risk / Hibernating",
+        "New / Low Spend",
+        "Occasional",
+    ]
     name_map = {
         row["cluster"]: segment_names[i] if i < len(segment_names) else f"Segment {i + 1}"
         for i, row in summary.iterrows()
@@ -187,315 +272,141 @@ def run_kmeans_rfm(
     return {
         "clustered_rfm": result,
         "summary": summary.round(2),
-        "inertia": round(inertia, 2),
-        "silhouette_score": round(silhouette, 4),
+        "inertia": round(float(km.inertia_), 2),
+        "silhouette_score": round(sil, 4),
     }
 
 
 # ---------------------------------------------------------------------------
-# 3. Apriori Association Rule Mining
+# 3. Market Basket Analysis (MLxtend Apriori)
 # ---------------------------------------------------------------------------
 
 def run_apriori(
     transactions: pd.DataFrame,
-    min_support: float = 0.03,
-    min_confidence: float = 0.35,
-    max_len: int = 3,
-) -> dict[str, pd.DataFrame]:
-    """Mine frequent itemsets and association rules using the Apriori algorithm."""
-    baskets = (
-        transactions.groupby("order_id")["product_name"]
-        .apply(lambda items: frozenset(items.unique()))
-        .tolist()
-    )
-    n_baskets = len(baskets)
-    if n_baskets == 0:
-        return {"frequent_itemsets": pd.DataFrame(), "rules": pd.DataFrame()}
+    min_support: float = 0.005,
+    min_confidence: float = 0.10,
+    max_len: int = 2,
+) -> dict[str, Any]:
+    """Mine frequent category co-purchase rules on multi-category Olist orders using MLxtend."""
+    order_cats = transactions.groupby("order_id")["category"].unique()
+    multi_baskets = [list(cats) for cats in order_cats if len(cats) >= 2]
+    total_orders = len(order_cats)
+    n_multi = len(multi_baskets)
 
-    # 1-itemsets
-    item_counts: Counter[str] = Counter()
-    for b in baskets:
-        for item in b:
-            item_counts[item] += 1
-
-    freq_sets: dict[frozenset[str], float] = {
-        frozenset([item]): count / n_baskets
-        for item, count in item_counts.items()
-        if (count / n_baskets) >= min_support
-    }
-
-    current_level = list(freq_sets.keys())
-    k = 2
-    while current_level and k <= max_len:
-        # Candidate generation (join step)
-        candidates: set[frozenset[str]] = set()
-        for i in range(len(current_level)):
-            for j in range(i + 1, len(current_level)):
-                union = current_level[i] | current_level[j]
-                if len(union) == k:
-                    # Prune step: all (k-1)-subsets must be frequent
-                    if all(frozenset(sub) in freq_sets for sub in combinations(union, k - 1)):
-                        candidates.add(union)
-
-        next_level: list[frozenset[str]] = []
-        for cand in candidates:
-            count = sum(1 for b in baskets if cand.issubset(b))
-            supp = count / n_baskets
-            if supp >= min_support:
-                freq_sets[cand] = supp
-                next_level.append(cand)
-
-        current_level = next_level
-        k += 1
-
-    itemsets_df = pd.DataFrame([
-        {
-            "itemset": ", ".join(sorted(iset)),
-            "length": len(iset),
-            "support": round(supp, 4),
+    if n_multi == 0:
+        return {
+            "frequent_itemsets": pd.DataFrame(),
+            "rules": pd.DataFrame(),
+            "total_baskets": total_orders,
+            "multi_category_baskets": 0,
         }
-        for iset, supp in freq_sets.items()
-    ]).sort_values(["support", "length"], ascending=[False, True]).reset_index(drop=True)
 
-    # Generate association rules
-    rules_rows = []
-    for iset, supp_ab in freq_sets.items():
-        if len(iset) < 2:
-            continue
-        for r in range(1, len(iset)):
-            for ant_tuple in combinations(iset, r):
-                ant = frozenset(ant_tuple)
-                cons = iset - ant
-                supp_a = freq_sets.get(ant, 0.0)
-                supp_b = freq_sets.get(cons, 0.0)
-                if supp_a == 0 or supp_b == 0:
-                    continue
-                conf = supp_ab / supp_a
-                if conf >= min_confidence:
-                    lift = conf / supp_b
-                    leverage = supp_ab - (supp_a * supp_b)
-                    rules_rows.append({
-                        "antecedent": ", ".join(sorted(ant)),
-                        "consequent": ", ".join(sorted(cons)),
-                        "support": round(supp_ab, 4),
-                        "confidence": round(conf, 4),
-                        "lift": round(lift, 4),
-                        "leverage": round(leverage, 4),
-                    })
+    te = TransactionEncoder()
+    te_arr = te.fit_transform(multi_baskets)
+    basket_df = pd.DataFrame(te_arr, columns=te.columns_)
 
-    rules_df = pd.DataFrame(rules_rows)
-    if not rules_df.empty:
-        rules_df = rules_df.sort_values(["lift", "confidence"], ascending=False).reset_index(drop=True)
+    freq_df = apriori(basket_df, min_support=min_support, use_colnames=True, max_len=max_len)
+    if freq_df.empty:
+        return {
+            "frequent_itemsets": pd.DataFrame(),
+            "rules": pd.DataFrame(),
+            "total_baskets": total_orders,
+            "multi_category_baskets": n_multi,
+        }
+
+    itemsets_out = freq_df.copy()
+    itemsets_out["length"] = itemsets_out["itemsets"].apply(len)
+    itemsets_out["itemset"] = itemsets_out["itemsets"].apply(lambda s: ", ".join(sorted(s)))
+    itemsets_out["support"] = itemsets_out["support"].round(4)
+    itemsets_out = itemsets_out[["itemset", "length", "support"]].sort_values("support", ascending=False).reset_index(drop=True)
+
+    rules_raw = association_rules(freq_df, metric="confidence", min_threshold=min_confidence)
+    if rules_raw.empty:
+        rules_out = pd.DataFrame()
+    else:
+        rules_out = pd.DataFrame({
+            "antecedent": rules_raw["antecedents"].apply(lambda s: ", ".join(sorted(s))),
+            "consequent": rules_raw["consequents"].apply(lambda s: ", ".join(sorted(s))),
+            "support": rules_raw["support"].round(4),
+            "confidence": rules_raw["confidence"].round(4),
+            "lift": rules_raw["lift"].round(4),
+            "leverage": rules_raw["leverage"].round(4),
+        }).sort_values(["lift", "confidence"], ascending=False).reset_index(drop=True)
 
     return {
-        "frequent_itemsets": itemsets_df,
-        "rules": rules_df,
-        "total_baskets": n_baskets,
+        "frequent_itemsets": itemsets_out,
+        "rules": rules_out,
+        "total_baskets": total_orders,
+        "multi_category_baskets": n_multi,
     }
 
 
 # ---------------------------------------------------------------------------
-# 4. Classification (Decision Tree, Gaussian Naive Bayes, KNN)
+# 4. Classification (Scikit-learn: Decision Tree, Naive Bayes, KNN)
 # ---------------------------------------------------------------------------
 
-class _DecisionTreeNode:
-    def __init__(
-        self,
-        feature_idx: int | None = None,
-        threshold: float | None = None,
-        left: _DecisionTreeNode | None = None,
-        right: _DecisionTreeNode | None = None,
-        value: int | None = None,
-    ) -> None:
-        self.feature_idx = feature_idx
-        self.threshold = threshold
-        self.left = left
-        self.right = right
-        self.value = value
-
-
-def _gini(y: np.ndarray) -> float:
-    if len(y) == 0:
-        return 0.0
-    p1 = float(np.mean(y == 1))
-    p0 = 1.0 - p1
-    return 1.0 - (p0 ** 2 + p1 ** 2)
-
-
-def _fit_decision_tree(
-    X: np.ndarray,
-    y: np.ndarray,
-    depth: int = 0,
-    max_depth: int = 4,
-    min_samples_split: int = 10,
-) -> tuple[_DecisionTreeNode, np.ndarray]:
-    importances = np.zeros(X.shape[1], dtype=float)
-    majority = int(np.mean(y) >= 0.5) if len(y) > 0 else 0
-
-    if depth >= max_depth or len(y) < min_samples_split or len(np.unique(y)) == 1:
-        return _DecisionTreeNode(value=majority), importances
-
-    parent_gini = _gini(y)
-    best_gain = 0.0
-    best_feat = None
-    best_thresh = None
-
-    for feat in range(X.shape[1]):
-        vals = np.unique(X[:, feat])
-        if len(vals) <= 1:
-            continue
-        # Sample up to 20 candidate thresholds for speed
-        if len(vals) > 20:
-            thresholds = np.quantile(vals, np.linspace(0.05, 0.95, 20))
-        else:
-            thresholds = (vals[:-1] + vals[1:]) / 2.0
-
-        for thresh in thresholds:
-            left_mask = X[:, feat] <= thresh
-            right_mask = ~left_mask
-            if left_mask.sum() < 5 or right_mask.sum() < 5:
-                continue
-            w_left = left_mask.mean()
-            gain = parent_gini - (w_left * _gini(y[left_mask]) + (1.0 - w_left) * _gini(y[right_mask]))
-            if gain > best_gain:
-                best_gain = gain
-                best_feat = feat
-                best_thresh = float(thresh)
-
-    if best_feat is None or best_thresh is None:
-        return _DecisionTreeNode(value=majority), importances
-
-    left_mask = X[:, best_feat] <= best_thresh
-    left_node, left_imp = _fit_decision_tree(X[left_mask], y[left_mask], depth + 1, max_depth, min_samples_split)
-    right_node, right_imp = _fit_decision_tree(X[~left_mask], y[~left_mask], depth + 1, max_depth, min_samples_split)
-
-    importances[best_feat] += best_gain * len(y)
-    importances += left_imp + right_imp
-
-    return _DecisionTreeNode(
-        feature_idx=best_feat,
-        threshold=best_thresh,
-        left=left_node,
-        right=right_node,
-    ), importances
-
-
-def _predict_tree_one(node: _DecisionTreeNode, row: np.ndarray) -> int:
-    if node.value is not None:
-        return node.value
-    assert node.feature_idx is not None and node.threshold is not None
-    if row[node.feature_idx] <= node.threshold:
-        assert node.left is not None
-        return _predict_tree_one(node.left, row)
-    assert node.right is not None
-    return _predict_tree_one(node.right, row)
-
-
-def _fit_predict_naive_bayes(X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray) -> np.ndarray:
-    classes = [0, 1]
-    priors = {}
-    means = {}
-    vars_ = {}
-    eps = 1e-6
-    for c in classes:
-        Xc = X_train[y_train == c]
-        priors[c] = np.log(max(len(Xc), 1) / len(X_train))
-        means[c] = Xc.mean(axis=0)
-        vars_[c] = Xc.var(axis=0) + eps
-
-    preds = []
-    for row in X_test:
-        scores = {}
-        for c in classes:
-            log_lik = -0.5 * np.sum(np.log(2.0 * np.pi * vars_[c]) + ((row - means[c]) ** 2) / vars_[c])
-            scores[c] = priors[c] + log_lik
-        preds.append(1 if scores[1] > scores[0] else 0)
-    return np.array(preds, dtype=int)
-
-
-def _fit_predict_knn(X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray, k: int = 5) -> np.ndarray:
-    mean = X_train.mean(axis=0)
-    std = np.where(X_train.std(axis=0) == 0, 1.0, X_train.std(axis=0))
-    Xtr = (X_train - mean) / std
-    Xte = (X_test - mean) / std
-    dists = np.sqrt(((Xte[:, None, :] - Xtr[None, :, :]) ** 2).sum(axis=2))
-    nn_idx = np.argsort(dists, axis=1)[:, :k]
-    return (y_train[nn_idx].mean(axis=1) >= 0.5).astype(int)
-
-
 def run_classification(
-    customers: pd.DataFrame,
     transactions: pd.DataFrame,
     model_type: str = "Decision Tree",
     test_size: float = 0.2,
+    sample_limit: int = 20000,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Predict whether a customer is a High-Value Buyer (top 30% spend)."""
-    cust = customers.copy()
-    cust["age"] = cust["age"].fillna(cust["age"].median())
+    """Predict High-Value Order (top 25% total_amount) using Scikit-learn classifiers."""
+    df = create_engineered_features(transactions)
+    feature_cols = [
+        "freight_value",
+        "freight_ratio",
+        "payment_installments",
+        "product_weight_g",
+        "product_photos_qty",
+        "delivery_days",
+    ]
+    df = df.dropna(subset=feature_cols + ["total_amount"]).copy()
+    if len(df) > sample_limit:
+        df = df.sample(n=sample_limit, random_state=seed).reset_index(drop=True)
 
-    tx = transactions.copy()
-    tx["is_fashion"] = (tx["category"] == "Fashion").astype(int)
-
-    agg = tx.groupby("customer_id", as_index=False).agg(
-        total_orders=("order_id", "nunique"),
-        total_items=("quantity", "sum"),
-        avg_discount=("discount_pct", "mean"),
-        return_rate=("is_returned", "mean"),
-        fashion_ratio=("is_fashion", "mean"),
-        total_spend=("total_amount", "sum"),
-    )
-
-    df = cust.merge(agg, on="customer_id", how="inner")
-    spend_threshold = float(df["total_spend"].quantile(0.70))
-    df["high_value_buyer"] = (df["total_spend"] >= spend_threshold).astype(int)
-
-    feature_cols = ["age", "is_plus_member", "total_orders", "total_items", "avg_discount", "return_rate", "fashion_ratio"]
+    threshold = float(df["total_amount"].quantile(0.75))
+    y = (df["total_amount"] >= threshold).astype(int).to_numpy()
     X = df[feature_cols].to_numpy(dtype=float)
-    y = df["high_value_buyer"].to_numpy(dtype=int)
 
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(df))
-    split = int(len(df) * (1.0 - test_size))
-    train_idx, test_idx = idx[:split], idx[split:]
-
-    X_train, X_test = X[train_idx], X[test_idx]
-    y_train, y_test = y[train_idx], y[test_idx]
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=test_size, random_state=seed, stratify=y
+    )
 
     feat_imp_df = pd.DataFrame()
     if model_type == "Decision Tree":
-        tree, raw_imp = _fit_decision_tree(X_train, y_train, max_depth=4)
-        y_pred = np.array([_predict_tree_one(tree, row) for row in X_test], dtype=int)
-        total_imp = raw_imp.sum() if raw_imp.sum() > 0 else 1.0
+        clf = DecisionTreeClassifier(max_depth=5, min_samples_leaf=20, random_state=seed)
+        clf.fit(X_train, y_train)
+        y_pred = clf.predict(X_test)
         feat_imp_df = pd.DataFrame({
             "feature": feature_cols,
-            "importance": np.round(raw_imp / total_imp, 4),
+            "importance": np.round(clf.feature_importances_, 4),
         }).sort_values("importance", ascending=False).reset_index(drop=True)
     elif model_type == "Gaussian Naive Bayes":
-        y_pred = _fit_predict_naive_bayes(X_train, y_train, X_test)
+        clf = GaussianNB()
+        clf.fit(X_train, y_train)
+        y_pred = clf.predict(X_test)
     else:
-        y_pred = _fit_predict_knn(X_train, y_train, X_test, k=5)
+        scaler = StandardScaler()
+        X_train_s = scaler.fit_transform(X_train)
+        X_test_s = scaler.transform(X_test)
+        clf = KNeighborsClassifier(n_neighbors=7)
+        clf.fit(X_train_s, y_train)
+        y_pred = clf.predict(X_test_s)
 
-    tp = int(((y_test == 1) & (y_pred == 1)).sum())
-    tn = int(((y_test == 0) & (y_pred == 0)).sum())
-    fp = int(((y_test == 0) & (y_pred == 1)).sum())
-    fn = int(((y_test == 1) & (y_pred == 0)).sum())
-
-    accuracy = (tp + tn) / max(len(y_test), 1)
-    precision = tp / max(tp + fp, 1)
-    recall = tp / max(tp + fn, 1)
-    f1 = (2 * precision * recall) / max(precision + recall, 1e-9)
-
+    tn, fp, fn, tp = confusion_matrix(y_test, y_pred).ravel()
     return {
         "model_type": model_type,
-        "spend_threshold": round(spend_threshold, 2),
-        "train_samples": len(train_idx),
-        "test_samples": len(test_idx),
-        "accuracy": round(accuracy, 4),
-        "precision": round(precision, 4),
-        "recall": round(recall, 4),
-        "f1_score": round(f1, 4),
-        "confusion_matrix": {"TP": tp, "FP": fp, "FN": fn, "TN": tn},
+        "amount_threshold": round(threshold, 2),
+        "sample_size": len(df),
+        "train_samples": len(X_train),
+        "test_samples": len(X_test),
+        "accuracy": round(float(accuracy_score(y_test, y_pred)), 4),
+        "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
+        "f1_score": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
+        "confusion_matrix": {"TP": int(tp), "FP": int(fp), "FN": int(fn), "TN": int(tn)},
         "feature_importances": feat_imp_df,
     }
 
@@ -510,20 +421,21 @@ def forecast_monthly_sales(
     ma_window: int = 3,
     alpha: float = 0.4,
 ) -> dict[str, Any]:
-    """Forecast monthly revenue using Linear Trend, Moving Average, and Exponential Smoothing."""
+    """Forecast monthly revenue (BRL) using Linear Trend, Moving Average, and Exponential Smoothing."""
+    # Exclude partial tail/head months with < 50 orders when fitting trend if sufficient full months exist
     df = monthly_sales.sort_values("year_month").reset_index(drop=True).copy()
+    full_months = df[df["total_orders"] >= 50].reset_index(drop=True)
+    if len(full_months) >= 6:
+        df = full_months
+
     y = df["total_revenue"].to_numpy(dtype=float)
     n = len(y)
     t = np.arange(n, dtype=float)
 
-    # Linear regression trend
     slope, intercept = np.polyfit(t, y, 1)
     trend_fit = slope * t + intercept
-
-    # Moving average
     df["moving_avg"] = df["total_revenue"].rolling(window=ma_window, min_periods=1).mean().round(2)
 
-    # Simple exponential smoothing
     ses = [y[0]]
     for i in range(1, n):
         ses.append(alpha * y[i] + (1.0 - alpha) * ses[-1])
@@ -557,95 +469,110 @@ def forecast_monthly_sales(
 
 
 # ---------------------------------------------------------------------------
-# 6. Sentiment & Text Mining on Reviews
+# 6. Customer Review Analysis (VADER + TF-IDF)
 # ---------------------------------------------------------------------------
 
-POSITIVE_WORDS = {
-    "excellent", "super", "fast", "worth", "amazing", "top", "great",
-    "recommended", "genuine", "neatly", "loved", "sleek", "five", "stars",
-}
-NEGATIVE_WORDS = {
-    "worst", "damaged", "delayed", "poor", "stopped", "disappointed",
-    "not", "drains", "heats", "defective", "slow",
-}
-STOPWORDS = {
-    "the", "and", "for", "was", "are", "with", "been", "have", "within",
-    "is", "to", "of", "in", "a", "it", "be", "on", "this", "that",
-}
+_VADER = SentimentIntensityAnalyzer()
 
 
-def analyze_reviews(reviews: pd.DataFrame) -> dict[str, Any]:
-    """Perform lexicon sentiment scoring and TF-IDF keyword extraction."""
+def score_single_review(text: str) -> dict[str, Any]:
+    """Score a single review text with VADER polarity analyzer."""
+    scores = _VADER.polarity_scores(str(text))
+    comp = float(scores["compound"])
+    if comp >= 0.05:
+        label = "Positive"
+    elif comp <= -0.05:
+        label = "Negative"
+    else:
+        label = "Neutral"
+    return {
+        "compound": round(comp, 4),
+        "pos": round(float(scores["pos"]), 3),
+        "neu": round(float(scores["neu"]), 3),
+        "neg": round(float(scores["neg"]), 3),
+        "predicted_sentiment": label,
+    }
+
+
+def analyze_reviews(reviews: pd.DataFrame, max_rows: int = 15000) -> dict[str, Any]:
+    """Analyze real Olist customer reviews (rating distribution, VADER scoring, TF-IDF terms)."""
     df = reviews.copy()
+    score_dist = (
+        df["review_score"]
+        .value_counts()
+        .sort_index()
+        .reset_index()
+    )
+    score_dist.columns = ["review_score", "count"]
 
-    def score_text(text: str) -> tuple[int, str]:
-        tokens = re.findall(r"[a-z]+", str(text).lower())
-        pos = sum(1 for tok in tokens if tok in POSITIVE_WORDS)
-        neg = sum(1 for tok in tokens if tok in NEGATIVE_WORDS)
-        score = pos - neg
-        if score > 0:
-            pred = "Positive"
-        elif score < 0:
-            pred = "Negative"
-        else:
-            pred = "Neutral"
-        return score, pred
+    sent_dist = df["sentiment_label"].value_counts().reset_index()
+    sent_dist.columns = ["sentiment_label", "count"]
 
-    scored = df["review_text"].apply(score_text)
-    df["polarity_score"] = [s[0] for s in scored]
-    df["predicted_sentiment"] = [s[1] for s in scored]
+    commented = df[df["review_comment_message"].fillna("").str.strip() != ""].copy()
+    if len(commented) > max_rows:
+        commented = commented.sample(n=max_rows, random_state=42).reset_index(drop=True)
 
-    match_acc = float((df["predicted_sentiment"] == df["sentiment_label"]).mean())
+    if commented.empty:
+        return {
+            "total_reviews": len(df),
+            "commented_reviews": 0,
+            "avg_rating": round(float(df["review_score"].mean()), 2),
+            "score_distribution": score_dist,
+            "sentiment_distribution": sent_dist,
+            "vader_sample": pd.DataFrame(),
+            "top_positive_terms": pd.DataFrame(),
+            "top_negative_terms": pd.DataFrame(),
+        }
 
-    # Top keywords per sentiment using TF-IDF weighting
-    docs_tokens = [
-        [w for w in re.findall(r"[a-z]+", str(t).lower()) if w not in STOPWORDS and len(w) > 2]
-        for t in df["review_text"]
+    vader_compounds = [_VADER.polarity_scores(t)["compound"] for t in commented["review_comment_message"]]
+    commented["vader_compound"] = np.round(vader_compounds, 4)
+    commented["vader_sentiment"] = [
+        "Positive" if c >= 0.05 else ("Negative" if c <= -0.05 else "Neutral")
+        for c in vader_compounds
     ]
-    n_docs = len(docs_tokens)
-    df_counts: Counter[str] = Counter()
-    for toks in docs_tokens:
-        df_counts.update(set(toks))
 
-    keyword_tables: dict[str, pd.DataFrame] = {}
-    for sent in ["Positive", "Negative"]:
-        mask = df["sentiment_label"] == sent
-        tf: Counter[str] = Counter()
-        for toks, is_match in zip(docs_tokens, mask):
-            if is_match:
-                tf.update(toks)
-        rows = []
-        for word, count in tf.items():
-            idf = math.log((1 + n_docs) / (1 + df_counts[word])) + 1.0
-            rows.append({"keyword": word, "frequency": count, "tfidf_score": round(count * idf, 2)})
-        keyword_tables[sent] = (
-            pd.DataFrame(rows).sort_values("tfidf_score", ascending=False).head(10).reset_index(drop=True)
-            if rows
-            else pd.DataFrame(columns=["keyword", "frequency", "tfidf_score"])
-        )
+    def top_terms(texts: pd.Series) -> pd.DataFrame:
+        if len(texts) < 10:
+            return pd.DataFrame(columns=["term", "tfidf_score"])
+        vec = TfidfVectorizer(max_features=150, min_df=5, token_pattern=r"(?u)\b[a-zA-ZÀ-ÿ]{3,}\b")
+        mat = vec.fit_transform(texts.astype(str))
+        means = np.asarray(mat.mean(axis=0)).ravel()
+        terms = vec.get_feature_names_out()
+        top_idx = np.argsort(means)[::-1][:10]
+        return pd.DataFrame({
+            "term": [terms[i] for i in top_idx],
+            "tfidf_score": [round(float(means[i]), 4) for i in top_idx],
+        })
+
+    pos_texts = commented[commented["review_score"] >= 4]["review_comment_message"]
+    neg_texts = commented[commented["review_score"] <= 2]["review_comment_message"]
 
     return {
-        "scored_reviews": df,
-        "lexicon_accuracy": round(match_acc, 4),
-        "sentiment_distribution": df["sentiment_label"].value_counts().reset_index().rename(
-            columns={"index": "sentiment_label", "count": "count"}
-        ),
-        "top_positive_keywords": keyword_tables["Positive"],
-        "top_negative_keywords": keyword_tables["Negative"],
+        "total_reviews": len(df),
+        "commented_reviews": int((df["review_comment_message"].fillna("").str.strip() != "").sum()),
+        "avg_rating": round(float(df["review_score"].mean()), 2),
+        "score_distribution": score_dist,
+        "sentiment_distribution": sent_dist,
+        "vader_sample": commented[[
+            "review_id", "order_id", "review_score", "sentiment_label",
+            "review_comment_message", "vader_compound", "vader_sentiment",
+        ]].head(15),
+        "top_positive_terms": top_terms(pos_texts),
+        "top_negative_terms": top_terms(neg_texts),
     }
 
 
 # ---------------------------------------------------------------------------
-# 7. Anomaly / Outlier Detection
+# 7. Transaction Anomaly Detection
 # ---------------------------------------------------------------------------
 
 def detect_transaction_anomalies(
     transactions: pd.DataFrame,
     z_threshold: float = 3.0,
 ) -> dict[str, Any]:
-    """Detect anomalous transactions using Z-score on quantity, discount, and amount."""
+    """Detect anomalous Olist transactions using Z-score on price, freight, and total_amount."""
     df = transactions.copy()
-    cols = ["quantity", "discount_pct", "total_amount"]
+    cols = ["price", "freight_value", "total_amount"]
     z_scores = pd.DataFrame(index=df.index)
     for col in cols:
         mean = df[col].mean()
@@ -670,9 +597,9 @@ def detect_transaction_anomalies(
 # ---------------------------------------------------------------------------
 
 def run_sql_query(db_path: str, query: str) -> pd.DataFrame:
-    """Execute a read-only SELECT query against ``flipkart.db``."""
+    """Execute a read-only SELECT query against ``olist.db``."""
     cleaned = query.strip().lstrip(";")
     if not cleaned.lower().startswith("select"):
-        raise ValueError("Only read-only SELECT queries are permitted in the lab.")
+        raise ValueError("Only read-only SELECT queries are permitted.")
     with sqlite3.connect(db_path) as conn:
         return pd.read_sql_query(cleaned, conn)
