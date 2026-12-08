@@ -190,12 +190,11 @@ def sample_dataset(
     n_rows = min(n_rows, len(df))
     if stratify_col and stratify_col in df.columns:
         frac = n_rows / max(len(df), 1)
-        return (
-            df.groupby(stratify_col, group_keys=False)
-            .apply(lambda g: g.sample(max(1, int(round(len(g) * frac))), random_state=seed))
-            .head(n_rows)
-            .reset_index(drop=True)
-        )
+        parts = [
+            g.sample(max(1, int(round(len(g) * frac))), random_state=seed)
+            for _, g in df.groupby(stratify_col)
+        ]
+        return pd.concat(parts, ignore_index=True).head(n_rows)
     return df.sample(n=n_rows, random_state=seed).reset_index(drop=True)
 
 
