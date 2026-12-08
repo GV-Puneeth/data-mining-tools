@@ -12,11 +12,12 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from mlxtend.frequent_patterns import apriori, association_rules  # type: ignore
-from mlxtend.preprocessing import TransactionEncoder  # type: ignore
+from mlxtend.frequent_patterns import apriori, association_rules
+from mlxtend.preprocessing import TransactionEncoder
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_selection import SelectKBest, f_regression
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -28,9 +29,9 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.preprocessing import Binarizer, MinMaxScaler, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer  # type: ignore
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +129,8 @@ def discretize_feature(
 ) -> pd.DataFrame:
     """Discretize a continuous numeric column into labeled buckets."""
     series = df[column].dropna()
+    if series.empty:
+        return pd.DataFrame(columns=["bucket", "count", "pct"])
     labels = [f"Bin {i + 1}" for i in range(bins)]
     if strategy == "quantile":
         binned = pd.qcut(series, q=bins, labels=labels, duplicates="drop")
@@ -139,17 +142,76 @@ def discretize_feature(
     return summary
 
 
+def binarize_feature(
+    df: pd.DataFrame,
+    column: str = "total_amount",
+    threshold: float | None = None,
+) -> dict[str, Any]:
+    """Binarize a continuous numeric column into 0/1 using sklearn Binarizer."""
+    series = df[[column]].dropna().head(5000)
+    if series.empty:
+        return {"threshold": 0.0, "summary": pd.DataFrame(), "sample": pd.DataFrame()}
+    thresh = float(series[column].median()) if threshold is None else float(threshold)
+    bin_arr = Binarizer(threshold=thresh).fit_transform(series.to_numpy())
+    out_df = series.copy()
+    out_df["binary_flag"] = bin_arr.astype(int).ravel()
+    summary = out_df["binary_flag"].value_counts().sort_index().reset_index()
+    summary.columns = ["binary_flag", "count"]
+    summary["label"] = summary["binary_flag"].map({0: f"<= {thresh:.2f}", 1: f"> {thresh:.2f}"})
+    return {"threshold": round(thresh, 2), "summary": summary, "sample": out_df.head(10)}
+
+
+def select_feature_subset(
+    transactions: pd.DataFrame,
+    k: int = 4,
+) -> pd.DataFrame:
+    """Select top-k numeric predictors of total_amount using ANOVA F-test (SelectKBest)."""
+    df = create_engineered_features(transactions)
+    candidates = [
+        "freight_value",
+        "freight_ratio",
+        "payment_installments",
+        "product_weight_g",
+        "product_photos_qty",
+        "delivery_days",
+        "is_high_installment",
+        "is_late_delivery",
+    ]
+    sub = df[candidates + ["total_amount"]].dropna().head(10000)
+    if len(sub) < 10:
+        return pd.DataFrame(columns=["feature", "f_score", "p_value", "selected"])
+    X = sub[candidates].to_numpy(dtype=float)
+    y = sub["total_amount"].to_numpy(dtype=float)
+    k = max(1, min(k, len(candidates)))
+    selector = SelectKBest(score_func=f_regression, k=k)
+    selector.fit(X, y)
+    mask = selector.get_support()
+    return pd.DataFrame({
+        "feature": candidates,
+        "f_score": np.round(np.nan_to_num(selector.scores_, nan=0.0), 2),
+        "p_value": np.round(np.nan_to_num(selector.pvalues_, nan=1.0), 6),
+        "selected": mask,
+    }).sort_values("f_score", ascending=False).reset_index(drop=True)
+
+
 def normalize_features(
     df: pd.DataFrame,
     columns: list[str],
     method: str = "standard",
 ) -> dict[str, pd.DataFrame]:
-    """Normalize numeric columns using Standard (Z-Score) or Min-Max scaling."""
+    """Transform numeric columns using Standard (Z-Score), Min-Max, or Log1p scaling."""
     sub = df[columns].dropna().head(5000).copy()
+    if sub.empty:
+        return {"before_stats": pd.DataFrame(), "after_stats": pd.DataFrame(), "scaled_sample": pd.DataFrame()}
     before_stats = sub.agg(["mean", "std", "min", "max"]).T.round(3).reset_index().rename(columns={"index": "feature"})
 
-    scaler = StandardScaler() if method == "standard" else MinMaxScaler()
-    scaled_arr = scaler.fit_transform(sub)
+    if method == "log1p":
+        scaled_arr = np.log1p(sub.clip(lower=0).to_numpy(dtype=float))
+    elif method == "minmax":
+        scaled_arr = MinMaxScaler().fit_transform(sub)
+    else:
+        scaled_arr = StandardScaler().fit_transform(sub)
+
     scaled_df = pd.DataFrame(scaled_arr, columns=columns)
     after_stats = scaled_df.agg(["mean", "std", "min", "max"]).T.round(3).reset_index().rename(columns={"index": "feature"})
 

@@ -17,6 +17,7 @@ DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_DIR = os.path.join(DATA_DIR, "raw")
 PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 DB_PATH = os.path.join(PROCESSED_DIR, "olist.db")
+BRL_TO_INR_RATE = 15.5  # Simulated BRL-to-INR conversion factor for Flipkart-inspired display
 
 BRAZIL_TO_INDIA_STATE: dict[str, tuple[str, str]] = {
     "SP": ("MH", "Mumbai"),
@@ -49,13 +50,21 @@ BRAZIL_TO_INDIA_STATE: dict[str, tuple[str, str]] = {
 }
 
 DATASET_ATTRIBUTION = {
-    "name": "Flipkart E-Commerce Analytics Dataset (Real Olist Kaggle Base)",
-    "source": "Kaggle (olistbr/brazilian-ecommerce) — Indian States Localized",
+    "name": "Flipkart-Inspired E-Commerce Analytics (Olist Kaggle Dataset)",
+    "source": "Brazilian E-Commerce Public Dataset by Olist (Kaggle: olistbr/brazilian-ecommerce)",
     "url": "https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce",
     "period": "2016-09 to 2018-10",
+    "currency_note": (
+        f"Original transaction amounts are in Brazilian Real (BRL). Simulated INR values "
+        f"use a fixed illustrative rate of 1 BRL = {BRL_TO_INR_RATE} INR."
+    ),
+    "geo_note": (
+        "Indian state and city labels are simulated deterministic mappings from original "
+        "Brazilian states, not actual Flipkart customer locations."
+    ),
     "description": (
-        "Real commercial e-commerce dataset (~99.4k orders, 112k items, 99k reviews) "
-        "with customer & seller states mapped deterministically to Indian states."
+        "Real commercial e-commerce dataset (99,441 orders, 112,650 items, 99,224 reviews) "
+        "from the Olist Brazilian marketplace, adapted for a Flipkart-inspired analytics demo."
     ),
 }
 
@@ -267,17 +276,19 @@ def build_processed_warehouse(
     tx["price"] = tx["price"].astype(float)
     tx["freight_value"] = tx["freight_value"].fillna(0.0).astype(float)
     tx["total_amount"] = (tx["price"] + tx["freight_value"]).round(2)
+    tx["total_amount_inr"] = (tx["total_amount"] * BRL_TO_INR_RATE).round(2)
     tx["order_date"] = tx["order_purchase_timestamp"].dt.strftime("%Y-%m-%d")
     tx["year_month"] = tx["order_purchase_timestamp"].dt.to_period("M").astype(str)
     tx["delivery_days"] = (
         tx["order_delivered_customer_date"] - tx["order_purchase_timestamp"]
     ).dt.total_seconds() / 86400.0
 
-    # Monthly sales summary (exclude incomplete outlier edge months if < 10 orders only in raw display; keep all real data)
+    # Monthly sales summary (all real active months)
     monthly_sales = (
         tx.groupby("year_month", as_index=False)
         .agg(
             total_revenue=("total_amount", "sum"),
+            total_revenue_inr=("total_amount_inr", "sum"),
             total_orders=("order_id", "nunique"),
             total_items=("order_item_id", "count"),
             avg_freight=("freight_value", "mean"),
@@ -286,6 +297,7 @@ def build_processed_warehouse(
         .reset_index(drop=True)
     )
     monthly_sales["total_revenue"] = monthly_sales["total_revenue"].round(2)
+    monthly_sales["total_revenue_inr"] = monthly_sales["total_revenue_inr"].round(2)
     monthly_sales["avg_freight"] = monthly_sales["avg_freight"].round(2)
 
     # Enrich reviews with order status & purchase date
@@ -315,6 +327,17 @@ def build_processed_warehouse(
     reviews_clean.to_csv(reviews_out_path, index=False)
     cancelled_orders.to_csv(cancelled_out_path, index=False)
 
+    # Lightweight geolocation summary (avoids loading 1M+ raw rows into UI)
+    geo_summary = (
+        raw["geolocation"]
+        .groupby("geolocation_zip_code_prefix", as_index=False)
+        .agg(
+            lat=("geolocation_lat", "mean"),
+            lng=("geolocation_lng", "mean"),
+            points=("geolocation_lat", "count"),
+        )
+    )
+
     # Build indexed SQLite warehouse
     if os.path.exists(db_path):
         os.remove(db_path)
@@ -328,6 +351,7 @@ def build_processed_warehouse(
         products.to_sql("products", conn, index=False)
         sellers.to_sql("sellers", conn, index=False)
         cat_trans.to_sql("category_translation", conn, index=False)
+        geo_summary.to_sql("geolocation_summary", conn, index=False)
         tx.to_sql("transactions", conn, index=False)
         cancelled_orders.to_sql("cancelled_orders", conn, index=False)
         monthly_sales.to_sql("monthly_sales", conn, index=False)

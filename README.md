@@ -1,38 +1,44 @@
-# Flipkart E-Commerce Data Mining & Analytics Platform
+# Flipkart-Inspired E-Commerce Data Mining & Analytics Platform
 
-A professional SaaS-style E-Commerce Data Mining and Business Intelligence platform built with **Streamlit**, **Pandas**, **SQLite**, **Scikit-learn**, **MLxtend**, **VADER**, and **Plotly**, powered by real e-commerce transaction data (Kaggle Olist base) localized to **Indian States**.
+A professional SaaS-style E-Commerce Data Mining and Business Intelligence platform built with **Streamlit**, **Pandas**, **NumPy**, **SQLite**, **Scikit-learn**, **MLxtend**, **VADER**, and **Plotly**, powered by the **real Brazilian E-Commerce Public Dataset by Olist (Kaggle)**.
 
-## Dataset Attribution
+## Dataset Attribution & Integrity Disclosure
 
-- **Source:** [Brazilian E-Commerce Public Dataset by Olist (Kaggle)](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) — customer & seller states deterministically mapped to Indian states/cities.
-- **Scale:** 99,441 real orders, 112,650 order items, 99,224 customer reviews, 32,951 products, and 3,095 sellers (2016–2018).
-- **Warehouse Design:** Raw CSVs are preserved in `data/raw/`. `data/loader.py` validates schemas, translates categories to English, separates 1,234 cancelled/unavailable orders into `cancelled_orders.csv`, joins active order tables, and builds the indexed SQLite warehouse at `data/processed/olist.db`.
+- **Original Source:** [Brazilian E-Commerce Public Dataset by Olist (Kaggle)](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+- **Scale:** 99,441 real orders, 112,650 order items, 103,886 payments, 99,224 customer reviews, 32,951 products, 3,095 sellers, 1,000,163 geolocation records, and 71 English category translations (2016–2018).
+- **Geography & Currency Disclosure:**
+  - Customer and seller state/city labels are **simulated deterministic mappings** to Indian states/cities for a Flipkart-inspired academic demonstration, **not** actual Flipkart customer locations.
+  - Original transaction values are in **Brazilian Real (BRL)**. Simulated INR figures use an illustrative conversion rate of `1 BRL = 15.5 INR`.
+- **Warehouse Design:** Original Kaggle CSVs are preserved untouched in `data/raw/`. `data/loader.py` validates schemas, separates `1,234` cancelled/unavailable orders into `data/processed/cancelled_orders.csv`, joins active order tables (`112,101` rows), aggregates geolocation into `geolocation_summary`, and builds the indexed SQLite warehouse at `data/processed/olist.db`.
 
-## Project Structure
+## Project Architecture
 
 ```text
 flipkart-data-mining-lab/
 │
 ├── app.py                  # 5-page SaaS analytics dashboard (Streamlit + Plotly)
 ├── techniques.py           # Preprocessing & 6 Data Mining algorithms
+├── pyproject.toml          # Type-checker & interpreter configuration
 ├── requirements.txt        # Python dependencies
-├── README.md               # Project documentation & setup
+├── README.md               # Documentation, data dictionary & setup
 ├── .streamlit/
-│   └── config.toml         # Clean off-white & royal blue theme
-│
+│   └── config.toml         # Clean off-white & royal blue SaaS theme
+├── assets/
+│   └── logo.png            # Flipkart-inspired brand icon
 └── data/
     ├── loader.py           # Olist validator, joiner & SQLite warehouse builder
-    ├── raw/                # 9 original Kaggle Olist CSV files
-    └── processed/          # Joined CSVs + indexed olist.db
+    ├── generate_data.py    # Archived legacy synthetic generator (unused)
+    ├── raw/                # 9 original Kaggle Olist CSV files (gitignored)
+    └── processed/          # Joined CSVs + indexed olist.db (gitignored)
 ```
 
 ## Dashboard Pages
 
-- **A. Project Overview:** KPIs (orders, BRL revenue, customers, products), state & date filters, monthly revenue trend, payment distribution donut, category orders, order status breakdown, and top-selling products.
-- **B. Data Explorer:** Inspect all 9 raw Olist CSVs and processed tables with search, category/state/date filters, dimensions, and CSV export.
-- **C. Data Preprocessing:** Missing-value audit, duplicate removal, aggregation, stratified/random sampling, feature engineering, discretization, normalization (before/after), and PCA dimensionality reduction.
-- **D. Data Mining Applications:** Interactive execution & interpretation for K-Means RFM Segmentation, MLxtend Apriori Rules, Decision Tree / Naive Bayes / KNN Classification (with Confusion Matrix), Monthly Sales Forecasting, VADER & TF-IDF Review Analysis, and Z-Score Anomaly Detection.
-- **E. Tools Demonstration:** Beginner-friendly demos of Pandas, SQLite, Scikit-learn, MLxtend, VADER, and Plotly on real Olist data.
+- **A. Project Overview:** Total Orders, Total Revenue, Total Customers, Total Products, Average Order Value (AOV), state/date/currency filters, monthly revenue trend, payment distribution donut, category orders, order status distribution, top-selling products, and data dictionary.
+- **B. Data Explorer:** Explore all 9 raw Olist CSVs and processed tables with search, column sorting, category/status/state/date filters, dataset dimensions, and CSV download.
+- **C. Data Preprocessing:** Missing-value & duplicate audit, aggregation, random/stratified sampling, PCA dimensionality reduction, `SelectKBest` feature subset selection, feature creation, discretization & binarization, and attribute transformation (`standard`, `minmax`, `log1p`).
+- **D. Data Mining Applications:** K-Means RFM Segmentation, MLxtend Apriori Rules, Decision Tree / Naive Bayes / KNN Classification (with Confusion Matrix heatmap), Monthly Sales Forecasting, VADER & TF-IDF Review Sentiment Analysis, and Z-Score Anomaly Detection.
+- **E. Tools Demonstration:** Hands-on demos of Pandas, NumPy, SQLite, Scikit-learn, MLxtend, VADER, Plotly, and Streamlit using actual project data.
 
 ## Setup & Run
 
