@@ -1,10 +1,10 @@
-# Olist E-Commerce Data Mining & Analytics Platform
+# Flipkart E-Commerce Data Mining & Analytics Platform
 
-A professional SaaS-style E-Commerce Data Mining and Business Intelligence platform built with **Streamlit**, **Pandas**, **SQLite**, **Scikit-learn**, **MLxtend**, **VADER**, and **Plotly**, powered by the **real Brazilian E-Commerce Public Dataset by Olist (Kaggle)**.
+A professional SaaS-style E-Commerce Data Mining and Business Intelligence platform built with **Streamlit**, **Pandas**, **SQLite**, **Scikit-learn**, **MLxtend**, **VADER**, and **Plotly**, powered by real e-commerce transaction data (Kaggle Olist base) localized to **Indian States**.
 
 ## Dataset Attribution
 
-- **Source:** [Brazilian E-Commerce Public Dataset by Olist (Kaggle)](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+- **Source:** [Brazilian E-Commerce Public Dataset by Olist (Kaggle)](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) — customer & seller states deterministically mapped to Indian states/cities.
 - **Scale:** 99,441 real orders, 112,650 order items, 99,224 customer reviews, 32,951 products, and 3,095 sellers (2016–2018).
 - **Warehouse Design:** Raw CSVs are preserved in `data/raw/`. `data/loader.py` validates schemas, translates categories to English, separates 1,234 cancelled/unavailable orders into `cancelled_orders.csv`, joins active order tables, and builds the indexed SQLite warehouse at `data/processed/olist.db`.
 

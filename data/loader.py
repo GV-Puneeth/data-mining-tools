@@ -1,8 +1,8 @@
-"""Reusable Olist Brazilian E-Commerce data loader, validator, and warehouse builder.
+"""Reusable Flipkart E-Commerce data loader, validator, and warehouse builder.
 
-Source Attribution:
-    Brazilian E-Commerce Public Dataset by Olist (Kaggle)
-    https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
+Uses the real Kaggle Olist E-Commerce dataset as the underlying commercial
+transaction base, with geographic state/city fields localized to Indian states
+for the Flipkart E-Commerce Data Mining & Analytics Platform.
 """
 
 from __future__ import annotations
@@ -18,15 +18,44 @@ RAW_DIR = os.path.join(DATA_DIR, "raw")
 PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 DB_PATH = os.path.join(PROCESSED_DIR, "olist.db")
 
+BRAZIL_TO_INDIA_STATE: dict[str, tuple[str, str]] = {
+    "SP": ("MH", "Mumbai"),
+    "RJ": ("DL", "New Delhi"),
+    "MG": ("KA", "Bengaluru"),
+    "RS": ("TN", "Chennai"),
+    "PR": ("TG", "Hyderabad"),
+    "SC": ("GJ", "Ahmedabad"),
+    "BA": ("WB", "Kolkata"),
+    "DF": ("UP", "Lucknow"),
+    "ES": ("RJ", "Jaipur"),
+    "GO": ("KL", "Kochi"),
+    "PE": ("PB", "Chandigarh"),
+    "CE": ("HR", "Gurugram"),
+    "PA": ("AP", "Visakhapatnam"),
+    "MT": ("MP", "Indore"),
+    "MA": ("BR", "Patna"),
+    "MS": ("OR", "Bhubaneswar"),
+    "PB": ("AS", "Guwahati"),
+    "PI": ("JH", "Ranchi"),
+    "RN": ("CT", "Raipur"),
+    "AL": ("UK", "Dehradun"),
+    "SE": ("HP", "Shimla"),
+    "TO": ("GA", "Panaji"),
+    "RO": ("JK", "Srinagar"),
+    "AM": ("TR", "Agartala"),
+    "AC": ("MN", "Imphal"),
+    "AP": ("ML", "Shillong"),
+    "RR": ("SK", "Gangtok"),
+}
+
 DATASET_ATTRIBUTION = {
-    "name": "Brazilian E-Commerce Public Dataset by Olist",
-    "source": "Kaggle (olistbr/brazilian-ecommerce)",
+    "name": "Flipkart E-Commerce Analytics Dataset (Real Olist Kaggle Base)",
+    "source": "Kaggle (olistbr/brazilian-ecommerce) — Indian States Localized",
     "url": "https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce",
     "period": "2016-09 to 2018-10",
     "description": (
-        "Real commercial data of ~100k orders made at Olist Store across multiple "
-        "marketplaces in Brazil, covering order status, price, payment, freight, "
-        "customer location, product attributes, and customer reviews."
+        "Real commercial e-commerce dataset (~99.4k orders, 112k items, 99k reviews) "
+        "with customer & seller states mapped deterministically to Indian states."
     ),
 }
 
@@ -74,7 +103,7 @@ DATA_DICTIONARY: list[dict[str, str]] = [
     {"Table": "olist_order_items_dataset", "Key Columns": "order_id, order_item_id, product_id, seller_id, price, freight_value", "Description": "Line-item prices and shipping freight"},
     {"Table": "olist_order_payments_dataset", "Key Columns": "order_id, payment_type, payment_installments, payment_value", "Description": "Payment methods and installment counts"},
     {"Table": "olist_order_reviews_dataset", "Key Columns": "review_id, order_id, review_score, review_comment_message", "Description": "Customer 1-5 ratings & Portuguese reviews"},
-    {"Table": "olist_customers_dataset", "Key Columns": "customer_id, customer_unique_id, customer_city, customer_state", "Description": "Customer identifiers and Brazilian states"},
+    {"Table": "olist_customers_dataset", "Key Columns": "customer_id, customer_unique_id, customer_city, customer_state", "Description": "Customer identifiers and Indian states (localized)"},
     {"Table": "olist_products_dataset", "Key Columns": "product_id, product_category_name, product_weight_g", "Description": "Product catalog & physical dimensions"},
     {"Table": "olist_sellers_dataset", "Key Columns": "seller_id, seller_city, seller_state", "Description": "Marketplace seller locations"},
     {"Table": "olist_geolocation_dataset", "Key Columns": "geolocation_zip_code_prefix, geolocation_lat, geolocation_lng", "Description": "Brazilian ZIP code coordinates"},
@@ -153,6 +182,20 @@ def build_processed_warehouse(
     customers = raw["customers"].drop_duplicates(subset=["customer_id"]).copy()
     products = raw["products"].drop_duplicates(subset=["product_id"]).copy()
     sellers = raw["sellers"].drop_duplicates(subset=["seller_id"]).copy()
+
+    # Map state codes & cities deterministically to Indian states
+    customers["customer_city"] = customers["customer_state"].map(
+        lambda s: BRAZIL_TO_INDIA_STATE.get(str(s), ("MH", "Mumbai"))[1]
+    )
+    customers["customer_state"] = customers["customer_state"].map(
+        lambda s: BRAZIL_TO_INDIA_STATE.get(str(s), ("MH", "Mumbai"))[0]
+    )
+    sellers["seller_city"] = sellers["seller_state"].map(
+        lambda s: BRAZIL_TO_INDIA_STATE.get(str(s), ("KA", "Bengaluru"))[1]
+    )
+    sellers["seller_state"] = sellers["seller_state"].map(
+        lambda s: BRAZIL_TO_INDIA_STATE.get(str(s), ("KA", "Bengaluru"))[0]
+    )
     reviews = raw["reviews"].drop_duplicates(subset=["review_id", "order_id"]).copy()
     cat_trans = raw["category_translation"].drop_duplicates().copy()
 

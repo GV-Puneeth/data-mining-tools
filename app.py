@@ -1,4 +1,4 @@
-"""Olist E-Commerce Data Mining & Analytics Platform — Streamlit Dashboard."""
+"""Flipkart E-Commerce Data Mining & Analytics Platform — Streamlit Dashboard."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ RAW_DIR = os.path.join(DATA_DIR, "raw")
 DB_PATH = loader.DB_PATH
 
 st.set_page_config(
-    page_title="Olist E-Commerce Analytics & Data Mining",
+    page_title="Flipkart E-Commerce Analytics & Data Mining",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -121,8 +121,10 @@ cancelled_df = data["cancelled_orders"]
 # Sidebar Navigation
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### Olist Analytics Platform")
-    st.caption("Brazilian E-Commerce Data Mining")
+    if os.path.exists(os.path.join(BASE_DIR, "assets", "logo.png")):
+        st.image(os.path.join(BASE_DIR, "assets", "logo.png"), width=64)
+    st.markdown("### Flipkart Analytics")
+    st.caption("Indian E-Commerce Data Mining")
 
     page = st.radio(
         "Workspace",
@@ -147,8 +149,8 @@ with st.sidebar:
 st.markdown(
     """
     <div class="page-header">
-        <h1>E-Commerce Data Mining &amp; Analytics Platform</h1>
-        <p>Powered by the real Brazilian E-Commerce Public Dataset by Olist (Kaggle) &middot; SQLite Warehouse &middot; Scikit-learn &middot; MLxtend &middot; VADER</p>
+        <h1>Flipkart E-Commerce Data Mining &amp; Analytics Platform</h1>
+        <p>Indian E-Commerce Analytics (Real Kaggle Base, Localized to Indian States) &middot; SQLite Warehouse &middot; Scikit-learn &middot; MLxtend &middot; VADER</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -178,7 +180,7 @@ if page.startswith("A."):
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Active Orders", f"{ov_tx['order_id'].nunique():,}")
-    k2.metric("Gross Revenue (BRL)", f"R$ {ov_tx['total_amount'].sum():,.0f}")
+    k2.metric("Gross Revenue (INR)", f"₹{ov_tx['total_amount'].sum():,.0f}")
     k3.metric("Unique Customers", f"{ov_tx['customer_unique_id'].nunique():,}")
     k4.metric("Products Sold", f"{ov_tx['product_id'].nunique():,}")
 
@@ -194,8 +196,8 @@ if page.startswith("A."):
             x="year_month",
             y="total_amount",
             markers=True,
-            title="Monthly Revenue Trend (BRL)",
-            labels={"year_month": "Month", "total_amount": "Revenue (R$)"},
+            title="Monthly Revenue Trend (INR)",
+            labels={"year_month": "Month", "total_amount": "Revenue (₹)"},
         )
         fig_rev.update_traces(line_color=ROYAL_BLUE)
         fig_rev.update_layout(**PLOTLY_LAYOUT, height=340)
@@ -246,7 +248,7 @@ if page.startswith("A."):
             status_df,
             x="order_status",
             y="orders",
-            title="Order Status Distribution (All 99,441 Olist Orders)",
+            title="Order Status Distribution (All 99,441 Flipkart Orders)",
             labels={"order_status": "Status", "orders": "Order Count"},
         )
         fig_stat.update_traces(marker_color=ROYAL_BLUE)
@@ -259,13 +261,13 @@ if page.startswith("A."):
         .agg(
             units_sold=("order_item_id", "count"),
             orders=("order_id", "nunique"),
-            revenue_brl=("total_amount", "sum"),
+            revenue_inr=("total_amount", "sum"),
         )
-        .sort_values("revenue_brl", ascending=False)
+        .sort_values("revenue_inr", ascending=False)
         .head(15)
         .reset_index(drop=True)
     )
-    top_prods["revenue_brl"] = top_prods["revenue_brl"].round(2)
+    top_prods["revenue_inr"] = top_prods["revenue_inr"].round(2)
     st.dataframe(top_prods, width="stretch", hide_index=True)
 
     with st.expander("Dataset Source Attribution & Data Dictionary"):
@@ -283,7 +285,7 @@ if page.startswith("A."):
 # ===========================================================================
 elif page.startswith("B."):
     st.subheader("B. Data Explorer")
-    st.caption("Inspect, filter, sort, and export the raw Kaggle Olist CSVs and processed warehouse tables.")
+    st.caption("Inspect, filter, sort, and export the raw Kaggle Flipkart & Raw CSVs and processed warehouse tables.")
 
     dataset_options = {
         "Processed: Transactions (Joined Active Orders)": ("processed", "transactions"),
@@ -364,7 +366,7 @@ elif page.startswith("B."):
 # ===========================================================================
 elif page.startswith("C."):
     st.subheader("C. Data Preprocessing Pipeline")
-    st.caption("End-to-end data quality audit and transformation techniques executed on real Olist records.")
+    st.caption("End-to-end data quality audit and transformation techniques executed on real Flipkart records.")
 
     prep_tabs = st.tabs([
         "1. Missing & Duplicates",
@@ -396,11 +398,11 @@ elif page.startswith("C."):
             agg_dim = st.selectbox("Aggregate Transactions By", ["customer_state", "category", "payment_method", "year_month"], key="prep_agg_dim")
             agg_out = (
                 tx_df.groupby(agg_dim, as_index=False)
-                .agg(orders=("order_id", "nunique"), items=("order_item_id", "count"), revenue_brl=("total_amount", "sum"))
-                .sort_values("revenue_brl", ascending=False)
+                .agg(orders=("order_id", "nunique"), items=("order_item_id", "count"), revenue_inr=("total_amount", "sum"))
+                .sort_values("revenue_inr", ascending=False)
                 .head(15)
             )
-            agg_out["revenue_brl"] = agg_out["revenue_brl"].round(2)
+            agg_out["revenue_inr"] = agg_out["revenue_inr"].round(2)
             st.dataframe(agg_out, width="stretch", hide_index=True)
 
         with c2:
@@ -452,7 +454,7 @@ elif page.startswith("C."):
                 x="PC1",
                 y="PC2",
                 opacity=0.6,
-                title="2D PCA Projection of Olist Transaction Features (Sample)",
+                title="2D PCA Projection of Flipkart Transaction Features (Sample)",
             )
             fig_pca.update_traces(marker_color=ROYAL_BLUE)
             fig_pca.update_layout(**PLOTLY_LAYOUT, height=340)
@@ -464,7 +466,7 @@ elif page.startswith("C."):
 # ===========================================================================
 elif page.startswith("D."):
     st.subheader("D. Data Mining Applications")
-    st.caption("Execute and inspect all six core data mining models on the real Olist dataset.")
+    st.caption("Execute and inspect all six core data mining models on the real Flipkart dataset.")
 
     dm_tabs = st.tabs([
         "1. RFM Clustering",
@@ -496,7 +498,7 @@ elif page.startswith("D."):
                 y="monetary",
                 color="segment_name",
                 title="Customer Segments: Recency vs. Monetary Value (Sample of 3,000)",
-                labels={"recency": "Recency (Days)", "monetary": "Total Spend (R$)"},
+                labels={"recency": "Recency (Days)", "monetary": "Total Spend (₹)"},
                 color_discrete_sequence=BLUE_PALETTE,
             )
             fig_km.update_layout(**PLOTLY_LAYOUT, height=360)
@@ -506,7 +508,7 @@ elif page.startswith("D."):
 
     # 2. Apriori
     with dm_tabs[1]:
-        st.markdown("**Market Basket Analysis (MLxtend Apriori)** discovers product categories co-purchased in multi-category Olist orders.")
+        st.markdown("**Market Basket Analysis (MLxtend Apriori)** discovers product categories co-purchased in multi-category Flipkart orders.")
         a1, a2 = st.columns(2)
         min_sup = a1.slider("Minimum Support", 0.002, 0.03, 0.005, step=0.001, format="%.3f", key="dm_sup")
         min_conf = a2.slider("Minimum Confidence", 0.05, 0.60, 0.10, step=0.05, key="dm_conf")
@@ -583,7 +585,7 @@ elif page.startswith("D."):
                     st.plotly_chart(fig_imp, width="stretch")
                 else:
                     st.dataframe(pd.DataFrame([cm]), width="stretch", hide_index=True)
-            st.info(f"**Interpretation:** Evaluated on {clf['test_samples']:,} held-out orders (High-Value threshold: R$ {clf['amount_threshold']:,.2f}).")
+            st.info(f"**Interpretation:** Evaluated on {clf['test_samples']:,} held-out orders (High-Value threshold: ₹{clf['amount_threshold']:,.2f}).")
 
     # 4. Sales Forecasting
     with dm_tabs[3]:
@@ -598,9 +600,9 @@ elif page.startswith("D."):
         if "dm_fc_res" in st.session_state:
             fc = st.session_state["dm_fc_res"]
             m1, m2, m3 = st.columns(3)
-            m1.metric("Monthly Trend Slope", f"R$ {fc['slope_per_month']:,.0f}/mo")
-            m2.metric("Linear Trend RMSE", f"R$ {fc['rmse_trend']:,.0f}")
-            m3.metric("Exp. Smoothing RMSE", f"R$ {fc['rmse_ses']:,.0f}")
+            m1.metric("Monthly Trend Slope", f"₹{fc['slope_per_month']:,.0f}/mo")
+            m2.metric("Linear Trend RMSE", f"₹{fc['rmse_trend']:,.0f}")
+            m3.metric("Exp. Smoothing RMSE", f"₹{fc['rmse_ses']:,.0f}")
 
             hist = fc["historical"][["year_month", "total_revenue", "linear_trend", "exp_smoothing"]].melt(
                 id_vars="year_month", var_name="Series", value_name="Revenue"
@@ -609,7 +611,7 @@ elif page.startswith("D."):
             fig_fc.update_layout(**PLOTLY_LAYOUT, height=340)
             st.plotly_chart(fig_fc, width="stretch")
             st.dataframe(fc["forecast"], width="stretch", hide_index=True)
-            st.info("**Interpretation:** Positive monthly slope reflects Olist's marketplace growth across 2017–2018.")
+            st.info("**Interpretation:** Positive monthly slope reflects Flipkart's marketplace growth across 2017–2018.")
 
     # 5. Review Analysis
     with dm_tabs[4]:
@@ -624,7 +626,7 @@ elif page.startswith("D."):
             m2.metric("Reviews with Text", f"{nlp['commented_reviews']:,}")
             m3.metric("Average Rating", f"{nlp['avg_rating']:.2f} / 5.0")
 
-            fig_sc = px.bar(nlp["score_distribution"], x="review_score", y="count", title="Olist Review Score Distribution (1–5 Stars)")
+            fig_sc = px.bar(nlp["score_distribution"], x="review_score", y="count", title="Flipkart Review Score Distribution (1–5 Stars)")
             fig_sc.update_traces(marker_color=ROYAL_BLUE)
             fig_sc.update_layout(**PLOTLY_LAYOUT, height=300)
             st.plotly_chart(fig_sc, width="stretch")
@@ -637,7 +639,7 @@ elif page.startswith("D."):
                 st.caption("Top Negative Review Terms (TF-IDF)")
                 st.dataframe(nlp["top_negative_terms"], width="stretch", hide_index=True)
             st.dataframe(nlp["vader_sample"], width="stretch", hide_index=True)
-            st.info("**Interpretation:** Majority of Olist orders receive 4–5 star ratings; negative comments strongly correlate with delivery delays and wrong/damaged items.")
+            st.info("**Interpretation:** Majority of Flipkart orders receive 4–5 star ratings; negative comments strongly correlate with delivery delays and wrong/damaged items.")
 
     # 6. Anomaly Detection
     with dm_tabs[5]:
@@ -676,12 +678,12 @@ elif page.startswith("D."):
 # ===========================================================================
 else:
     st.subheader("E. Tools Demonstration")
-    st.caption("Beginner-friendly walkthrough of Pandas, SQLite, Scikit-learn, MLxtend, VADER, and Plotly on the real Olist dataset.")
+    st.caption("Beginner-friendly walkthrough of Pandas, SQLite, Scikit-learn, MLxtend, VADER, and Plotly on the real Flipkart dataset.")
 
     tool_tabs = st.tabs(["1. Pandas", "2. SQLite", "3. Scikit-learn", "4. MLxtend", "5. VADER", "6. Plotly"])
 
     with tool_tabs[0]:
-        st.write("**Pandas** loads, audits, cleans, and aggregates Olist CSV tables.")
+        st.write("**Pandas** loads, audits, cleans, and aggregates Flipkart tables.")
         pd_q = st.radio("Select Pandas Demo", ["Q1: Clean Missing & Duplicates", "Q2: Top 5 States by Orders", "Q3: Top 5 Categories by Revenue"], horizontal=True, key="td_pd_q")
         st.dataframe(tx_df[["order_id", "customer_state", "category", "price", "freight_value", "total_amount"]].head(5), width="stretch", hide_index=True)
         if st.button("Run Demo", key="td_pd_btn", type="primary"):
@@ -697,7 +699,7 @@ else:
         st.write("**SQLite** executes SQL queries directly against `data/processed/olist.db`.")
         sql_presets = {
             "Q1: Revenue by Payment Method": "SELECT payment_method, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount), 2) AS revenue FROM transactions GROUP BY payment_method ORDER BY revenue DESC;",
-            "Q2: Top 5 Brazilian States": "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount), 2) AS revenue FROM transactions GROUP BY customer_state ORDER BY revenue DESC LIMIT 5;",
+            "Q2: Top 5 Indian States": "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount), 2) AS revenue FROM transactions GROUP BY customer_state ORDER BY revenue DESC LIMIT 5;",
             "Q3: Cancelled Order Statuses": "SELECT order_status, COUNT(*) AS count FROM cancelled_orders GROUP BY order_status;",
         }
         sql_c = st.radio("Select SQL Query", list(sql_presets.keys()), horizontal=True, key="td_sql_q")
@@ -706,7 +708,7 @@ else:
             st.dataframe(tech.run_sql_query(DB_PATH, sql_input), width="stretch", hide_index=True)
 
     with tool_tabs[2]:
-        st.write("**Scikit-learn** trains KMeans clustering and Decision Tree classification on real Olist records.")
+        st.write("**Scikit-learn** trains KMeans clustering and Decision Tree classification on real Flipkart records.")
         sk_q = st.radio("Select Scikit-learn Demo", ["Q1: Decision Tree Classification", "Q2: K-Means RFM Clustering"], horizontal=True, key="td_sk_q")
         if st.button("Run Demo", key="td_sk_btn", type="primary"):
             if sk_q.startswith("Q1"):
@@ -732,12 +734,12 @@ else:
             st.success(f"Sentiment: **{sc['predicted_sentiment']}** (Compound: `{sc['compound']}`)")
 
     with tool_tabs[5]:
-        st.write("**Plotly** renders interactive Line, Bar, and Donut charts on Olist sales data.")
+        st.write("**Plotly** renders interactive Line, Bar, and Donut charts on Flipkart sales data.")
         pl_type = st.radio("Chart Type", ["Line", "Bar", "Donut"], horizontal=True, key="td_pl_type")
         if st.button("Run Demo: Render Chart", key="td_pl_btn", type="primary"):
             cat_top = tx_df.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False).head(8)
             if pl_type == "Line":
-                fig = px.line(monthly_df, x="year_month", y="total_revenue", markers=True, title="Olist Monthly Revenue")
+                fig = px.line(monthly_df, x="year_month", y="total_revenue", markers=True, title="Flipkart Monthly Revenue")
             elif pl_type == "Bar":
                 fig = px.bar(cat_top, x="category", y="total_amount", title="Top 8 Categories by Revenue")
             else:

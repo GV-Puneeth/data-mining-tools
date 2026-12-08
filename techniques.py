@@ -1,6 +1,6 @@
-"""Core Data Mining & Preprocessing Engine for the Olist E-Commerce Analytics Platform.
+"""Core Data Mining & Preprocessing Engine for the Flipkart E-Commerce Analytics Platform.
 
-Adapts the existing techniques.py architecture to the real Brazilian E-Commerce
+Adapts the existing techniques.py architecture to the real e-commerce
 Public Dataset by Olist using Pandas, NumPy, SQLite3, Scikit-learn, MLxtend, and VADER.
 """
 
@@ -203,7 +203,7 @@ def sample_dataset(
 # ---------------------------------------------------------------------------
 
 def compute_rfm(transactions: pd.DataFrame) -> pd.DataFrame:
-    """Compute Recency (days), Frequency (unique orders), and Monetary (BRL) per unique customer."""
+    """Compute Recency (days), Frequency (unique orders), and Monetary (INR) per unique customer."""
     tx = transactions.copy()
     tx["order_purchase_timestamp"] = pd.to_datetime(tx["order_purchase_timestamp"], errors="coerce")
     snapshot_date = tx["order_purchase_timestamp"].max() + pd.Timedelta(days=1)
@@ -420,7 +420,7 @@ def forecast_monthly_sales(
     ma_window: int = 3,
     alpha: float = 0.4,
 ) -> dict[str, Any]:
-    """Forecast monthly revenue (BRL) using Linear Trend, Moving Average, and Exponential Smoothing."""
+    """Forecast monthly revenue (INR) using Linear Trend, Moving Average, and Exponential Smoothing."""
     # Exclude partial tail/head months with < 50 orders when fitting trend if sufficient full months exist
     df = monthly_sales.sort_values("year_month").reset_index(drop=True).copy()
     full_months = df[df["total_orders"] >= 50].reset_index(drop=True)
