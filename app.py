@@ -26,7 +26,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Clean, minimal SaaS analytics styling (off-white canvas + royal blue primary)
+# Clean, modern SaaS analytics styling (off-white canvas + royal blue primary)
 st.markdown(
     """
     <style>
@@ -36,31 +36,76 @@ st.markdown(
     .page-header {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
-        border-left: 4px solid #2563EB;
-        padding: 1rem 1.25rem;
-        border-radius: 8px;
-        margin-bottom: 1.25rem;
+        border-top: 4px solid #2563EB;
+        padding: 1.1rem 1.4rem;
+        border-radius: 12px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        margin-bottom: 1.3rem;
     }
-    .page-header h1 { margin: 0; font-size: 1.45rem; font-weight: 700; color: #0F172A; }
-    .page-header p { margin: 0.25rem 0 0 0; font-size: 0.88rem; color: #475569; }
+    .page-header-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+    .page-header h1 { margin: 0; font-size: 1.45rem; font-weight: 700; color: #0F172A; letter-spacing: -0.01em; }
+    .page-header p { margin: 0.35rem 0 0 0; font-size: 0.86rem; color: #475569; }
+    .pill-row { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .bi-pill {
+        background-color: #EFF6FF;
+        color: #1D4ED8;
+        border: 1px solid #BFDBFE;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+    }
+    .bi-pill-gold {
+        background-color: #FEFCE8;
+        color: #A16207;
+        border: 1px solid #FDE68A;
+    }
     [data-testid="stMetric"] {
         background-color: #FFFFFF;
         border: 1px solid #E2E8F0;
-        padding: 0.8rem 1rem;
-        border-radius: 8px;
+        border-top: 3px solid #2563EB;
+        padding: 0.85rem 1rem;
+        border-radius: 10px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
     }
+    [data-testid="stMetric"]:hover { border-color: #93C5FD; }
     [data-baseweb="tab-list"] {
         background-color: #FFFFFF;
-        padding: 0.2rem 0.6rem 0 0.6rem;
+        padding: 0.35rem 0.75rem;
+        gap: 0.35rem;
         border: 1px solid #E2E8F0;
-        border-bottom: none;
-        border-radius: 8px 8px 0 0;
+        border-radius: 10px;
+        margin-bottom: 0.6rem;
     }
-    [data-baseweb="tab-list"] button[role="tab"] { color: #475569 !important; font-weight: 500; }
+    [data-baseweb="tab-list"] button[role="tab"] {
+        color: #475569 !important;
+        font-weight: 500;
+        border-radius: 7px;
+        padding: 0.35rem 0.75rem;
+    }
     [data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] {
-        color: #2563EB !important;
+        background-color: #EFF6FF !important;
+        color: #1D4ED8 !important;
         font-weight: 600;
-        border-bottom-color: #2563EB !important;
+        border-bottom-color: transparent !important;
+    }
+    div.stButton > button[kind="primary"] {
+        background-color: #2563EB !important;
+        border-color: #2563EB !important;
+        border-radius: 8px;
+        font-weight: 600;
+        padding: 0.45rem 1.1rem;
+    }
+    div.stButton > button[kind="primary"]:hover {
+        background-color: #1D4ED8 !important;
+        border-color: #1D4ED8 !important;
+    }
+    :not(pre) > code, [data-testid="stSidebar"] code {
+        background-color: #EFF6FF !important;
+        color: #1D4ED8 !important;
+        font-weight: 600;
+        padding: 0.12rem 0.4rem;
+        border-radius: 5px;
     }
     [data-stale="true"] { opacity: 1 !important; transition: none !important; }
     </style>
@@ -151,7 +196,14 @@ with st.sidebar:
 st.markdown(
     """
     <div class="page-header">
-        <h1>Flipkart-Inspired E-Commerce Data Mining &amp; Analytics Platform</h1>
+        <div class="page-header-top">
+            <h1>Flipkart-Inspired E-Commerce Data Mining &amp; Analytics Platform</h1>
+            <div class="pill-row">
+                <span class="bi-pill">Kaggle Olist Base</span>
+                <span class="bi-pill">SQLite Warehouse</span>
+                <span class="bi-pill bi-pill-gold">Simulated Indian States &amp; INR</span>
+            </div>
+        </div>
         <p>Underlying transactions: Real Olist Brazilian Marketplace Dataset (Kaggle) &middot; Indian state labels &amp; INR values (1 BRL = 15.5 INR) are simulated mappings for academic demonstration.</p>
     </div>
     """,
