@@ -752,16 +752,55 @@ else:
     ])
 
     with tool_tabs[0]:
-        st.write("**Pandas** loads, audits, cleans, and aggregates transaction tables.")
-        pd_q = st.radio("Select Pandas Demo", ["Q1: Missing-Value Audit", "Q2: Top 5 States by Orders", "Q3: Top 5 Categories by Revenue"], horizontal=True, key="td_pd_q")
-        st.dataframe(tx_df[["order_id", "customer_state", "category", "price", "freight_value", "total_amount"]].head(5), width="stretch", hide_index=True)
+        st.write("**Pandas** loads, audits, cleans, and inspects any attribute in the transaction dataset.")
+        pd_col1, pd_col2 = st.columns([1.4, 1])
+        with pd_col1:
+            pd_q = st.radio(
+                "Select Pandas Demo",
+                ["Q1: Missing-Value Audit", "Q2: Top Values by Attribute", "Q3: Summary Stats by Attribute"],
+                horizontal=True,
+                key="td_pd_q",
+            )
+        with pd_col2:
+            cat_attrs = ["customer_state", "customer_city", "category", "payment_method", "order_status"]
+            num_attrs = ["total_amount", "price", "freight_value", "payment_installments", "delivery_days", "product_weight_g", "product_photos_qty"]
+            if pd_q.startswith("Q2"):
+                sel_attr = st.selectbox("Choose Categorical Attribute", cat_attrs, key="td_pd_cat_attr")
+            elif pd_q.startswith("Q3"):
+                sel_attr = st.selectbox("Choose Numeric Attribute", num_attrs, key="td_pd_num_attr")
+            else:
+                sel_attr = st.selectbox("Choose Attribute to Audit", cat_attrs + num_attrs, key="td_pd_audit_attr")
+
+        if pd_q.startswith("Q1"):
+            st.code(f"tx_df['{sel_attr}'].isna().sum()  # Missing-value & dtype audit", language="python")
+        elif pd_q.startswith("Q2"):
+            st.code(f"tx_df['{sel_attr}'].value_counts().head(10).reset_index()", language="python")
+        else:
+            st.code(f"tx_df['{sel_attr}'].describe().to_frame()", language="python")
+
+        preview_cols = ["order_id", sel_attr] if sel_attr != "order_id" else ["order_id", "category"]
+        if "total_amount" not in preview_cols:
+            preview_cols.append("total_amount")
+        st.caption(f"Input Table Preview (`{sel_attr}`):")
+        st.dataframe(tx_df[preview_cols].head(5), width="stretch", hide_index=True)
+
         if st.button("Run Demo", key="td_pd_btn", type="primary"):
             if pd_q.startswith("Q1"):
-                st.dataframe(tech.get_missing_value_audit(tx_df).head(8), width="stretch", hide_index=True)
+                audit = tech.get_missing_value_audit(tx_df)
+                st.dataframe(audit[audit["column"] == sel_attr], width="stretch", hide_index=True)
+                st.dataframe(audit.head(8), width="stretch", hide_index=True)
             elif pd_q.startswith("Q2"):
-                st.dataframe(tx_df.groupby("customer_state", as_index=False)["order_id"].nunique().sort_values("order_id", ascending=False).head(5), width="stretch", hide_index=True)
+                vc = tx_df[sel_attr].value_counts().head(10).reset_index()
+                vc.columns = [sel_attr, "count"]
+                st.dataframe(vc, width="stretch", hide_index=True)
+                fig_pd = px.bar(vc, x=sel_attr, y="count", title=f"Top 10 `{sel_attr}` Values")
+                fig_pd.update_traces(marker_color=ROYAL_BLUE)
+                fig_pd.update_layout(**PLOTLY_LAYOUT, height=280)
+                st.plotly_chart(fig_pd, width="stretch")
             else:
-                st.dataframe(tx_df.groupby("category", as_index=False)["total_amount"].sum().sort_values("total_amount", ascending=False).head(5).round(2), width="stretch", hide_index=True)
+                desc = tx_df[sel_attr].describe().round(2).reset_index()
+                desc.columns = ["statistic", sel_attr]
+                st.dataframe(desc, width="stretch", hide_index=True)
 
     with tool_tabs[1]:
         st.write("**NumPy** performs vectorized numerical calculations (mean, median, standard deviation, and Z-scores) on order values.")
