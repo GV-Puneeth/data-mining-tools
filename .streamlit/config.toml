@@ -7,3 +7,7 @@ textColor = "#0F172A"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+enableXsrfProtection = true
+enableCORS = false

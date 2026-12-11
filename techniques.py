@@ -7,6 +7,7 @@ Public Dataset by Olist using Pandas, NumPy, SQLite3, Scikit-learn, MLxtend, and
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from typing import Any
 
@@ -51,9 +52,25 @@ def load_datasets(data_dir: str) -> dict[str, pd.DataFrame]:
     }
 
 
+ALLOWED_RAW_FILES = {
+    "olist_customers_dataset.csv",
+    "olist_geolocation_dataset.csv",
+    "olist_order_items_dataset.csv",
+    "olist_order_payments_dataset.csv",
+    "olist_order_reviews_dataset.csv",
+    "olist_orders_dataset.csv",
+    "olist_products_dataset.csv",
+    "olist_sellers_dataset.csv",
+    "product_category_name_translation.csv",
+}
+
+
 def load_raw_csv(raw_dir: str, filename: str) -> pd.DataFrame:
-    """Load a single raw Olist CSV file from ``data/raw``."""
-    return pd.read_csv(os.path.join(raw_dir, filename))
+    """Load an allowlisted raw Olist CSV file from ``data/raw`` safely."""
+    safe_name = os.path.basename(filename)
+    if safe_name != filename or safe_name not in ALLOWED_RAW_FILES:
+        raise ValueError(f"Access denied: '{filename}' is not an allowlisted raw dataset.")
+    return pd.read_csv(os.path.join(raw_dir, safe_name))
 
 
 def get_missing_value_audit(df: pd.DataFrame) -> pd.DataFrame:
@@ -657,10 +674,28 @@ def detect_transaction_anomalies(
 # 8. SQLite Warehouse Query Helper
 # ---------------------------------------------------------------------------
 
+_FORBIDDEN_SQL_RE = re.compile(
+    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex)\b",
+    re.IGNORECASE,
+)
+
+
 def run_sql_query(db_path: str, query: str) -> pd.DataFrame:
-    """Execute a read-only SELECT query against ``olist.db``."""
-    cleaned = query.strip().lstrip(";")
+    """Execute a validated single-statement read-only SELECT query against ``olist.db``."""
+    cleaned = query.strip()
+    if cleaned.endswith(";"):
+        cleaned = cleaned[:-1].strip()
+    if not cleaned:
+        raise ValueError("SQL query cannot be empty.")
+    if ";" in cleaned:
+        raise ValueError("Multi-statement SQL queries are not permitted.")
+    if "--" in cleaned or "/*" in cleaned or "*/" in cleaned:
+        raise ValueError("SQL comments are not permitted.")
     if not cleaned.lower().startswith("select"):
         raise ValueError("Only read-only SELECT queries are permitted.")
-    with sqlite3.connect(db_path) as conn:
+    if _FORBIDDEN_SQL_RE.search(cleaned):
+        raise ValueError("Query contains forbidden SQL keywords.")
+
+    abs_db = os.path.abspath(db_path)
+    with sqlite3.connect(f"file:{abs_db}?mode=ro", uri=True, timeout=5.0) as conn:
         return pd.read_sql_query(cleaned, conn)
