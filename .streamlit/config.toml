@@ -10,4 +10,4 @@ gatherUsageStats = false
 
 [server]
 enableXsrfProtection = true
-enableCORS = false
+enableCORS = true

@@ -10,7 +10,7 @@
    - Restricts raw CSV loading to an explicit allowlist (`ALLOWED_RAW_FILES`) and rejects directory separators or `..` traversal.
 
 3. **Streamlit Server Hardening (`.streamlit/config.toml`)**
-   - Enables XSRF protection (`enableXsrfProtection = true`) and restricts cross-origin requests (`enableCORS = false`).
+   - Enables XSRF protection (`enableXsrfProtection = true` with compatible `enableCORS = true`).
    - Disables usage telemetry (`gatherUsageStats = false`).
 
 4. **Secret & Binary Hygiene (`.gitignore`)**
