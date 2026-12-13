@@ -858,155 +858,602 @@ elif page.startswith("D."):
 
 
 # ===========================================================================
-# E. TOOLS DEMONSTRATION (7 Data Mining Tools — Teammate Walkthrough)
+# E. TOOLS DEMONSTRATION (Interactive 7-Tool Engineering Lab — 29 Demos)
 # ===========================================================================
 else:
+    import time
+
     st.subheader("E. Tools Demonstration")
-    st.caption("Practical walkthrough of the 7 core tools on the real Kaggle Olist dataset (INR-converted).")
+    st.caption("Interactive engineering laboratory covering 7 core tools with 29 selectable demonstrations on real INR-converted Olist data.")
+
+    @st.cache_data
+    def _cached_model_cmp() -> pd.DataFrame:
+        rows = []
+        for m in ["Decision Tree", "Gaussian Naive Bayes", "K-Nearest Neighbors"]:
+            r = tech.run_classification(tx_df, model_type=m, sample_limit=10000)
+            rows.append({
+                "model": m,
+                "accuracy": r["accuracy"],
+                "precision": r["precision"],
+                "recall": r["recall"],
+                "f1_score": r["f1_score"],
+            })
+        return pd.DataFrame(rows)
+
+    @st.cache_data
+    def _cached_nlp_eval() -> dict:
+        return tech.analyze_reviews(reviews_df, max_rows=8000)
+
+    def _tool_card(icon: str, name: str, desc: str) -> None:
+        st.markdown(
+            f"""
+            <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-left:4px solid #2563EB;border-radius:10px;padding:0.8rem 1.1rem;margin-bottom:0.85rem;">
+                <div style="font-size:1.08rem;font-weight:700;color:#0F172A;">{icon} {name}</div>
+                <div style="font-size:0.85rem;color:#475569;margin-top:0.15rem;">{desc}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     tool_tabs = st.tabs([
-        "1. Pandas — Data Inspection & Cleaning",
-        "2. SQLite — Database Querying",
-        "3. Scikit-learn — Classification, Clustering & Demand Prediction",
-        "4. MLxtend — Apriori Market Basket Analysis",
-        "5. VADER — Customer Review Sentiment Analysis",
-        "6. Plotly — Interactive Sales Visualization",
-        "7. Streamlit — Interactive Web Components",
+        "1. Pandas",
+        "2. SQLite",
+        "3. Scikit-learn",
+        "4. MLxtend",
+        "5. VADER",
+        "6. Plotly",
+        "7. Streamlit",
     ])
 
-    # 1. Pandas — Data Inspection & Cleaning
+    # ------------------------------------------------------------------
+    # 1. PANDAS (4 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[0]:
-        st.markdown("**Purpose:** Load CSVs, inspect missing/duplicate values, and clean data.")
-        raw_tx = data["transactions"]
-        m1, m2 = st.columns(2)
-        m1.metric("Missing Cells (Before Cleaning)", f"{int(raw_tx.isna().sum().sum()):,}")
-        m2.metric("Duplicate Rows (Before Cleaning)", f"{int(raw_tx.duplicated().sum()):,}")
-        st.dataframe(tech.get_missing_value_audit(raw_tx).head(8), width="stretch", hide_index=True)
+        _tool_card("🐼", "Pandas — Data Inspection & Cleaning", "Load CSVs, inspect schemas, audit missing/duplicate values, filter, and aggregate real records.")
+        pd_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Data Inspection",
+                "Option 2: Missing Value Analysis",
+                "Option 3: Duplicate Detection & Cleaning",
+                "Option 4: Data Filtering & Grouping",
+            ],
+            horizontal=True,
+            key="lab_pd_opt",
+        )
+        ds_map = {
+            "Transactions (INR)": tx_df,
+            "Customers": customers_df,
+            "Products": products_df,
+            "Monthly Sales": monthly_df,
+            "Reviews": reviews_df,
+            "Cancelled Orders": cancelled_df,
+        }
 
-        if st.button("Run Demo: Clean Data", key="td_pd_btn", type="primary"):
-            cleaned = tech.preprocess_data(data["customers"], raw_tx)
-            st.session_state["td_pd_res"] = cleaned
+        if pd_opt.startswith("Option 1"):
+            ds_name = st.selectbox("Select Dataset", list(ds_map.keys()), key="lab_pd_ds1")
+            if st.button("Run Demo", key="lab_pd_run1", type="primary"):
+                df_sel = ds_map[ds_name]
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Rows", f"{df_sel.shape[0]:,}")
+                m2.metric("Columns", f"{df_sel.shape[1]}")
+                m3.metric("Missing Cells", f"{int(df_sel.isna().sum().sum()):,}")
+                st.caption("Column Names & Data Types")
+                st.dataframe(pd.DataFrame({"column": df_sel.columns, "dtype": [str(t) for t in df_sel.dtypes]}), width="stretch", hide_index=True)
+                t1, t2, t3 = st.tabs(["First 5 Rows (head)", "Last 5 Rows (tail)", "Statistical Summary (describe)"])
+                with t1:
+                    st.dataframe(df_sel.head(5), width="stretch", hide_index=True)
+                with t2:
+                    st.dataframe(df_sel.tail(5), width="stretch", hide_index=True)
+                with t3:
+                    st.dataframe(df_sel.describe(include="number").round(2).reset_index(), width="stretch", hide_index=True)
 
-        if "td_pd_res" in st.session_state:
-            c = st.session_state["td_pd_res"]
-            st.success(
-                f"Cleaned! Missing cells reduced from {c['missing_before']['transactions_nulls']:,} "
-                f"to {c['missing_after']['transactions_nulls']:,} (remaining nulls are delivery dates on in-transit orders)."
-            )
-            st.dataframe(
-                c["transactions_clean"][["order_id", "customer_state", "category", "price_inr", "freight_value_inr", "total_amount_inr"]].head(8),
-                width="stretch",
-                hide_index=True,
-            )
+        elif pd_opt.startswith("Option 2"):
+            ds_name = st.selectbox("Select Dataset", list(ds_map.keys()), key="lab_pd_ds2")
+            if st.button("Run Demo", key="lab_pd_run2", type="primary"):
+                df_sel = ds_map[ds_name]
+                audit = tech.get_missing_value_audit(df_sel)
+                st.dataframe(audit, width="stretch", hide_index=True)
+                miss_only = audit[audit["missing_count"] > 0]
+                if miss_only.empty:
+                    st.success(f"Zero missing values found in `{ds_name}`.")
+                else:
+                    fig = px.bar(miss_only, x="column", y="missing_count", title=f"Missing Values in {ds_name}")
+                    fig.update_traces(marker_color=ROYAL_BLUE)
+                    fig.update_layout(**PLOTLY_LAYOUT, height=280)
+                    st.plotly_chart(fig, width="stretch")
+                    cleaned_df = df_sel.copy()
+                    for col in miss_only["column"]:
+                        if pd.api.types.is_numeric_dtype(cleaned_df[col]):
+                            cleaned_df[col] = cleaned_df[col].fillna(cleaned_df[col].median())
+                        elif pd.api.types.is_datetime64_any_dtype(cleaned_df[col]):
+                            continue
+                        else:
+                            cleaned_df[col] = cleaned_df[col].fillna("Unknown")
+                    st.info(f"After imputation (numeric median / categorical 'Unknown'), remaining missing cells: **{int(cleaned_df.isna().sum().sum()):,}**.")
 
-    # 2. SQLite — Database Querying
+        elif pd_opt.startswith("Option 3"):
+            ds_name = st.selectbox("Select Dataset", list(ds_map.keys()), key="lab_pd_ds3")
+            if st.button("Run Demo", key="lab_pd_run3", type="primary"):
+                df_sel = ds_map[ds_name]
+                dup_count = int(df_sel.duplicated().sum())
+                after_df = df_sel.drop_duplicates()
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Rows Before", f"{len(df_sel):,}")
+                c2.metric("Duplicates Found", f"{dup_count:,}")
+                c3.metric("Rows After Cleaning", f"{len(after_df):,}")
+                if dup_count > 0:
+                    st.dataframe(df_sel[df_sel.duplicated(keep=False)].head(10), width="stretch", hide_index=True)
+                else:
+                    st.success(f"`{ds_name}` has no exact duplicate rows.")
+
+        else:
+            c1, c2 = st.columns(2)
+            grp_col = c1.selectbox("Group By", ["category", "customer_state", "payment_method"], key="lab_pd_grp")
+            min_amt = c2.number_input("Filter: Min `total_amount_inr` (₹)", min_value=0.0, max_value=50000.0, value=0.0, step=100.0, key="lab_pd_min")
+            if st.button("Run Demo", key="lab_pd_run4", type="primary"):
+                sub = tx_df[tx_df["total_amount_inr"] >= min_amt]
+                if sub.empty:
+                    st.warning("No rows match the selected filter.")
+                else:
+                    out = sub.groupby(grp_col, as_index=False).agg(
+                        count=("order_id", "count"),
+                        total_inr=("total_amount_inr", "sum"),
+                        mean_inr=("total_amount_inr", "mean"),
+                    ).round(2).sort_values("total_inr", ascending=False).head(15)
+                    st.dataframe(out, width="stretch", hide_index=True)
+                    st.download_button("Download CSV", out.to_csv(index=False).encode("utf-8"), f"pandas_{grp_col}.csv", "text/csv")
+
+    # ------------------------------------------------------------------
+    # 2. SQLITE (4 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[1]:
-        st.markdown("**Purpose:** Query structured e-commerce tables in `data/processed/olist.db`.")
-        demo_sql = (
-            "SELECT category, COUNT(*) AS line_items, ROUND(SUM(total_amount_inr), 2) AS revenue_inr\n"
-            "FROM transactions\n"
-            "GROUP BY category\n"
-            "ORDER BY revenue_inr DESC\n"
-            "LIMIT 15;"
+        _tool_card("🗄️", "SQLite — Database Querying", "Execute validated read-only SQL queries directly against `data/processed/olist.db`.")
+        sql_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Category-wise Sales",
+                "Option 2: Top-Selling Products",
+                "Option 3: Monthly Revenue Analysis",
+                "Option 4: Custom SQL Playground",
+            ],
+            horizontal=True,
+            key="lab_sql_opt",
         )
-        sql_input = st.text_area("SQL Query (Read-Only SELECT)", demo_sql, height=120, key="td_sql_txt")
-        if st.button("Run Demo: Execute SQL Query", key="td_sql_btn", type="primary"):
-            try:
-                st.session_state["td_sql_res"] = tech.run_sql_query(DB_PATH, sql_input)
-            except Exception as exc:
-                st.error(f"SQL Error: {exc}")
-        if "td_sql_res" in st.session_state:
-            st.dataframe(st.session_state["td_sql_res"], width="stretch", hide_index=True)
 
-    # 3. Scikit-learn — Classification, Clustering & Demand Prediction
+        if sql_opt.startswith("Option 1"):
+            if st.button("Run Demo", key="lab_sql_run1", type="primary"):
+                q = (
+                    "SELECT category, COUNT(*) AS line_items, ROUND(SUM(total_amount_inr), 2) AS revenue_inr "
+                    "FROM transactions GROUP BY category ORDER BY revenue_inr DESC LIMIT 15;"
+                )
+                df_q = tech.run_sql_query(DB_PATH, q)
+                st.code(q, language="sql")
+                fig = px.bar(df_q, x="category", y="revenue_inr", title="Top 15 Categories by Revenue (INR)")
+                fig.update_traces(marker_color=ROYAL_BLUE)
+                fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(df_q, width="stretch", hide_index=True)
+
+        elif sql_opt.startswith("Option 2"):
+            top_n = st.slider("Number of Top Products", 5, 25, 10, key="lab_sql_topn")
+            if st.button("Run Demo", key="lab_sql_run2", type="primary"):
+                q = (
+                    f"SELECT product_id, category, COUNT(*) AS quantity, ROUND(SUM(total_amount_inr), 2) AS revenue_inr "
+                    f"FROM transactions GROUP BY product_id, category ORDER BY revenue_inr DESC LIMIT {int(top_n)};"
+                )
+                df_q = tech.run_sql_query(DB_PATH, q)
+                st.code(q, language="sql")
+                fig = px.bar(df_q, x="product_id", y="revenue_inr", color="category", title=f"Top {top_n} Products by Revenue (INR)")
+                fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(df_q, width="stretch", hide_index=True)
+
+        elif sql_opt.startswith("Option 3"):
+            if st.button("Run Demo", key="lab_sql_run3", type="primary"):
+                q = (
+                    "SELECT year_month, COUNT(DISTINCT order_id) AS orders, "
+                    "ROUND(SUM(total_amount_inr), 2) AS revenue_inr, "
+                    "ROUND(SUM(total_amount_inr) / COUNT(DISTINCT order_id), 2) AS aov_inr "
+                    "FROM transactions GROUP BY year_month ORDER BY year_month;"
+                )
+                df_q = tech.run_sql_query(DB_PATH, q)
+                st.code(q, language="sql")
+                fig = px.line(df_q, x="year_month", y="revenue_inr", markers=True, title="Monthly Revenue (INR)", hover_data=["orders", "aov_inr"])
+                fig.update_traces(line_color=ROYAL_BLUE)
+                fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(df_q, width="stretch", hide_index=True)
+
+        else:
+            default_q = (
+                "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, "
+                "ROUND(SUM(total_amount_inr), 2) AS revenue_inr\n"
+                "FROM transactions\nGROUP BY customer_state\nORDER BY revenue_inr DESC LIMIT 10;"
+            )
+            user_sql = st.text_area("Read-Only SQL Query (`SELECT` only)", default_q, height=120, key="lab_sql_custom")
+            if st.button("Run Demo", key="lab_sql_run4", type="primary"):
+                try:
+                    t0 = time.perf_counter()
+                    df_q = tech.run_sql_query(DB_PATH, user_sql)
+                    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                    st.success(f"Returned **{len(df_q):,}** rows in **{elapsed_ms:.1f} ms** (read-only mode enforced).")
+                    st.dataframe(df_q, width="stretch", hide_index=True)
+                except Exception as exc:
+                    st.error(f"Blocked / SQL Error: {exc}")
+
+    # ------------------------------------------------------------------
+    # 3. SCIKIT-LEARN (4 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[2]:
-        st.markdown("**Purpose:** Run Decision Tree classification, K-Means RFM clustering, and monthly demand prediction.")
-        if st.button("Run Demo: Train Models & Predict", key="td_sk_btn", type="primary"):
-            st.session_state["td_sk_res"] = {
-                "clf": tech.run_classification(tx_df, model_type="Decision Tree", sample_limit=15000),
-                "km": tech.run_kmeans_rfm(get_rfm_df(), k=4),
-                "fc": tech.forecast_monthly_sales(monthly_df, horizon=3),
-            }
-        if "td_sk_res" in st.session_state:
-            sk = st.session_state["td_sk_res"]
-            k1, k2, k3 = st.columns(3)
-            k1.metric("Decision Tree Accuracy", f"{sk['clf']['accuracy']:.2%}")
-            k2.metric("K-Means Silhouette (k=4)", f"{sk['km']['silhouette_score']:.4f}")
-            k3.metric("Next-Month Demand Forecast", f"₹{sk['fc']['forecast']['trend_forecast_inr'].iloc[0]:,.0f}")
+        _tool_card("🤖", "Scikit-learn — Machine Learning", "Train and compare classification, clustering, and forecasting models on INR-converted records.")
+        sk_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Classification",
+                "Option 2: Customer/Order Clustering",
+                "Option 3: Demand Prediction",
+                "Option 4: Model Comparison",
+            ],
+            horizontal=True,
+            key="lab_sk_opt",
+        )
 
-            out_t1, out_t2, out_t3 = st.tabs(["Decision Tree Output", "K-Means Clusters", "Demand Prediction"])
-            with out_t1:
-                st.dataframe(sk["clf"]["feature_importances"], width="stretch", hide_index=True)
-            with out_t2:
-                st.dataframe(sk["km"]["summary"].rename(columns={"avg_monetary": "avg_monetary_inr"}), width="stretch", hide_index=True)
-            with out_t3:
-                st.dataframe(sk["fc"]["forecast"], width="stretch", hide_index=True)
+        if sk_opt.startswith("Option 1"):
+            c1, c2 = st.columns(2)
+            m_choice = c1.selectbox("Model", ["Decision Tree", "Gaussian Naive Bayes", "K-Nearest Neighbors"], key="lab_sk_model")
+            tsplit = c2.slider("Test Split", 0.15, 0.35, 0.20, step=0.05, key="lab_sk_split")
+            if st.button("Run Demo", key="lab_sk_run1", type="primary"):
+                res = tech.run_classification(tx_df, model_type=m_choice, test_size=tsplit, sample_limit=12000)
+                k1, k2, k3, k4 = st.columns(4)
+                k1.metric("Accuracy", f"{res['accuracy']:.2%}")
+                k2.metric("Precision", f"{res['precision']:.2%}")
+                k3.metric("Recall", f"{res['recall']:.2%}")
+                k4.metric("F1 Score", f"{res['f1_score']:.2%}")
+                cm = res["confusion_matrix"]
+                fig_cm = go.Figure(data=go.Heatmap(
+                    z=[[cm["TN"], cm["FP"]], [cm["FN"], cm["TP"]]],
+                    x=["Pred Standard (0)", "Pred High-Value (1)"],
+                    y=["Actual Standard (0)", "Actual High-Value (1)"],
+                    text=[[cm["TN"], cm["FP"]], [cm["FN"], cm["TP"]]],
+                    texttemplate="%{text}",
+                    colorscale="Blues",
+                ))
+                fig_cm.update_layout(**PLOTLY_LAYOUT, title=f"Confusion Matrix — {m_choice}", height=300)
+                st.plotly_chart(fig_cm, width="stretch")
 
-    # 4. MLxtend — Apriori Market Basket Analysis
+        elif sk_opt.startswith("Option 2"):
+            k_val = st.slider("Number of Clusters (k)", 2, 6, 4, key="lab_sk_k")
+            if st.button("Run Demo", key="lab_sk_run2", type="primary"):
+                res = tech.run_kmeans_rfm(get_rfm_df(), k=k_val)
+                m1, m2 = st.columns(2)
+                m1.metric("Silhouette Score", f"{res['silhouette_score']:.4f}")
+                m2.metric("Inertia (SSE)", f"{res['inertia']:,.0f}")
+                samp = res["clustered_rfm"].sample(min(2500, len(res["clustered_rfm"])), random_state=42)
+                fig = px.scatter(samp, x="recency", y="monetary", color="segment_name", title="RFM Clusters (Recency vs. Monetary INR)", labels={"monetary": "Total Spend (₹)"})
+                fig.update_layout(**PLOTLY_LAYOUT, height=320)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(res["summary"].rename(columns={"avg_monetary": "avg_monetary_inr"}), width="stretch", hide_index=True)
+
+        elif sk_opt.startswith("Option 3"):
+            c1, c2, c3 = st.columns(3)
+            hor = c1.slider("Forecast Horizon (Months)", 1, 6, 3, key="lab_sk_h")
+            maw = c2.slider("Moving Avg Window", 2, 6, 3, key="lab_sk_ma")
+            alp = c3.slider("Smoothing Alpha", 0.1, 0.9, 0.4, step=0.1, key="lab_sk_alpha")
+            if st.button("Run Demo", key="lab_sk_run3", type="primary"):
+                fc = tech.forecast_monthly_sales(monthly_df, horizon=hor, ma_window=maw, alpha=alp)
+                st.metric("Next-Month Demand Forecast (INR)", f"₹{fc['forecast']['trend_forecast_inr'].iloc[0]:,.0f}")
+                hist = fc["historical"][["year_month", "total_revenue_inr", "linear_trend_inr", "exp_smoothing_inr"]].melt(
+                    id_vars="year_month", var_name="Series", value_name="Revenue (₹)"
+                )
+                fig = px.line(hist, x="year_month", y="Revenue (₹)", color="Series", markers=True, title="Actual vs. Fitted Trend (INR)")
+                fig.update_layout(**PLOTLY_LAYOUT, height=320)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(fc["forecast"], width="stretch", hide_index=True)
+
+        else:
+            if st.button("Run Demo", key="lab_sk_run4", type="primary"):
+                cmp_df = _cached_model_cmp()
+                st.dataframe(cmp_df, width="stretch", hide_index=True)
+                melted = cmp_df.melt(id_vars="model", var_name="metric", value_name="score")
+                fig = px.bar(melted, x="metric", y="score", color="model", barmode="group", title="Model Performance Comparison")
+                fig.update_layout(**PLOTLY_LAYOUT, height=320)
+                st.plotly_chart(fig, width="stretch")
+
+    # ------------------------------------------------------------------
+    # 4. MLXTEND (4 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[3]:
-        st.markdown("**Purpose:** Market Basket Analysis using Apriori association rules.")
-        if st.button("Run Demo: Run Apriori", key="td_ap_btn", type="primary"):
-            st.session_state["td_ap_res"] = tech.run_apriori(tx_df, min_support=0.005, min_confidence=0.10, max_len=2)
-        if "td_ap_res" in st.session_state:
-            ap = st.session_state["td_ap_res"]
-            st.caption(f"Mined across {ap['multi_category_baskets']:,} multi-category orders (out of {ap['total_baskets']:,} total orders).")
-            st.dataframe(
-                ap["rules"][["antecedent", "consequent", "support", "confidence", "lift"]].head(12),
-                width="stretch",
-                hide_index=True,
-            )
+        _tool_card("🧺", "MLxtend — Apriori Market Basket Analysis", "Discover frequently co-purchased product categories using real order IDs.")
+        ap_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Frequent Itemsets",
+                "Option 2: Association Rules",
+                "Option 3: Top Product Combinations",
+                "Option 4: Parameter Comparison",
+            ],
+            horizontal=True,
+            key="lab_ap_opt",
+        )
 
-    # 5. VADER — Customer Review Sentiment Analysis
+        if ap_opt.startswith("Option 1"):
+            ms = st.slider("Minimum Support", 0.002, 0.03, 0.005, step=0.001, format="%.3f", key="lab_ap_sup1")
+            if st.button("Run Demo", key="lab_ap_run1", type="primary"):
+                res = tech.run_apriori(tx_df, min_support=ms, min_confidence=0.10, max_len=2)
+                if res["frequent_itemsets"].empty:
+                    st.warning("No frequent itemsets at this support threshold.")
+                else:
+                    fig = px.bar(res["frequent_itemsets"].head(12), x="itemset", y="support", title="Top Frequent Itemsets by Support")
+                    fig.update_traces(marker_color=ROYAL_BLUE)
+                    fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                    st.plotly_chart(fig, width="stretch")
+                    st.dataframe(res["frequent_itemsets"].head(20), width="stretch", hide_index=True)
+
+        elif ap_opt.startswith("Option 2"):
+            c1, c2 = st.columns(2)
+            mc = c1.slider("Minimum Confidence", 0.05, 0.60, 0.10, step=0.05, key="lab_ap_conf2")
+            ml = c2.slider("Minimum Lift", 0.5, 5.0, 1.0, step=0.25, key="lab_ap_lift2")
+            if st.button("Run Demo", key="lab_ap_run2", type="primary"):
+                res = tech.run_apriori(tx_df, min_support=0.005, min_confidence=mc, max_len=2)
+                rules = res["rules"]
+                if not rules.empty:
+                    rules = rules[rules["lift"] >= ml]
+                if rules.empty:
+                    st.warning("No rules match these thresholds.")
+                else:
+                    st.dataframe(rules[["antecedent", "consequent", "support", "confidence", "lift"]].head(20), width="stretch", hide_index=True)
+
+        elif ap_opt.startswith("Option 3"):
+            if st.button("Run Demo", key="lab_ap_run3", type="primary"):
+                res = tech.run_apriori(tx_df, min_support=0.003, min_confidence=0.05, max_len=2)
+                pairs = res["frequent_itemsets"]
+                pairs = pairs[pairs["length"] == 2].head(12)
+                if pairs.empty:
+                    st.warning("No category pairs found.")
+                else:
+                    fig = px.bar(pairs.sort_values("support"), x="support", y="itemset", orientation="h", title="Top Co-Purchased Category Pairs")
+                    fig.update_traces(marker_color=ROYAL_BLUE)
+                    fig.update_layout(**PLOTLY_LAYOUT, height=320)
+                    st.plotly_chart(fig, width="stretch")
+                    st.dataframe(pairs, width="stretch", hide_index=True)
+
+        else:
+            c1, c2 = st.columns(2)
+            sup_a = c1.slider("Setting A Min Support", 0.002, 0.02, 0.004, step=0.001, format="%.3f", key="lab_ap_sa")
+            sup_b = c2.slider("Setting B Min Support", 0.002, 0.02, 0.010, step=0.001, format="%.3f", key="lab_ap_sb")
+            if st.button("Run Demo", key="lab_ap_run4", type="primary"):
+                ra = tech.run_apriori(tx_df, min_support=sup_a, min_confidence=0.10, max_len=2)
+                rb = tech.run_apriori(tx_df, min_support=sup_b, min_confidence=0.10, max_len=2)
+                cmp = pd.DataFrame([
+                    {"setting": f"A (support >= {sup_a})", "frequent_itemsets": len(ra["frequent_itemsets"]), "rules": len(ra["rules"])},
+                    {"setting": f"B (support >= {sup_b})", "frequent_itemsets": len(rb["frequent_itemsets"]), "rules": len(rb["rules"])},
+                ])
+                st.dataframe(cmp, width="stretch", hide_index=True)
+
+    # ------------------------------------------------------------------
+    # 5. VADER (4 Options + Language Disclosure)
+    # ------------------------------------------------------------------
     with tool_tabs[4]:
-        st.markdown("**Purpose:** Score customer review text as Positive, Negative, or Neutral.")
-        rev_in = st.text_input(
-            "Enter or edit a customer review:",
-            "Amazing product quality and super fast delivery!",
-            key="td_vader_in",
+        _tool_card("💬", "VADER — Customer Review Sentiment Analysis", "Score review text polarity and compare against actual 1–5 star ratings.")
+        st.warning("**Language Note:** VADER is designed primarily for English text. Real Olist review comments are mostly in Portuguese, so dataset-level VADER scores are shown alongside actual 1–5 star rating labels for transparency.")
+        vd_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Individual Review Analysis",
+                "Option 2: Review Dataset Analysis",
+                "Option 3: Sentiment by Review Score",
+                "Option 4: Keyword Analysis",
+            ],
+            horizontal=True,
+            key="lab_vd_opt",
         )
-        if st.button("Run Demo: Analyse Sentiment", key="td_vader_btn", type="primary"):
-            st.session_state["td_vader_res"] = tech.score_single_review(rev_in)
-        if "td_vader_res" in st.session_state:
-            sc = st.session_state["td_vader_res"]
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Predicted Sentiment", sc["predicted_sentiment"])
-            c2.metric("Compound", f"{sc['compound']:.4f}")
-            c3.metric("Positive", f"{sc['pos']:.3f}")
-            c4.metric("Negative", f"{sc['neg']:.3f}")
 
-    # 6. Plotly — Interactive Sales Visualization
+        if vd_opt.startswith("Option 1"):
+            rev_in = st.text_input("Enter an English review:", "Amazing product quality and super fast delivery!", key="lab_vd_in")
+            if st.button("Run Demo", key="lab_vd_run1", type="primary"):
+                sc = tech.score_single_review(rev_in)
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Sentiment", sc["predicted_sentiment"])
+                c2.metric("Compound", f"{sc['compound']:.4f}")
+                c3.metric("Positive", f"{sc['pos']:.3f}")
+                c4.metric("Negative", f"{sc['neg']:.3f}")
+                st.write(f"Neutral score: `{sc['neu']:.3f}`")
+
+        elif vd_opt.startswith("Option 2"):
+            if st.button("Run Demo", key="lab_vd_run2", type="primary"):
+                nlp = _cached_nlp_eval()
+                dist = nlp["sentiment_distribution"].copy()
+                dist["pct"] = (100.0 * dist["count"] / max(dist["count"].sum(), 1)).round(2)
+                fig = px.pie(dist, names="sentiment_label", values="count", hole=0.5, title="Rating-Based Sentiment Distribution", color_discrete_sequence=BLUE_PALETTE)
+                fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                st.plotly_chart(fig, width="stretch")
+                st.dataframe(dist, width="stretch", hide_index=True)
+
+        elif vd_opt.startswith("Option 3"):
+            if st.button("Run Demo", key="lab_vd_run3", type="primary"):
+                nlp = _cached_nlp_eval()
+                vs = nlp["vader_sample"]
+                ct = pd.crosstab(vs["review_score"], vs["vader_sentiment"]).reset_index()
+                st.dataframe(ct, width="stretch", hide_index=True)
+                fig = px.bar(
+                    ct.melt(id_vars="review_score", var_name="vader_sentiment", value_name="count"),
+                    x="review_score", y="count", color="vader_sentiment", barmode="stack",
+                    title="VADER Sentiment vs. Star Rating (Sample)",
+                )
+                fig.update_layout(**PLOTLY_LAYOUT, height=300)
+                st.plotly_chart(fig, width="stretch")
+
+        else:
+            if st.button("Run Demo", key="lab_vd_run4", type="primary"):
+                nlp = _cached_nlp_eval()
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.caption("Top Positive Review Terms (TF-IDF)")
+                    fig_p = px.bar(nlp["top_positive_terms"].sort_values("tfidf_score"), x="tfidf_score", y="term", orientation="h")
+                    fig_p.update_traces(marker_color=ROYAL_BLUE)
+                    fig_p.update_layout(**PLOTLY_LAYOUT, height=280)
+                    st.plotly_chart(fig_p, width="stretch")
+                with c2:
+                    st.caption("Top Negative Review Terms (TF-IDF)")
+                    fig_n = px.bar(nlp["top_negative_terms"].sort_values("tfidf_score"), x="tfidf_score", y="term", orientation="h")
+                    fig_n.update_traces(marker_color="#DC2626")
+                    fig_n.update_layout(**PLOTLY_LAYOUT, height=280)
+                    st.plotly_chart(fig_n, width="stretch")
+
+    # ------------------------------------------------------------------
+    # 6. PLOTLY (5 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[5]:
-        st.markdown("**Purpose:** Render interactive time-series charts with hover and zoom.")
-        fig_ts = px.line(
-            monthly_df,
-            x="year_month",
-            y="total_revenue_inr",
-            markers=True,
-            hover_data={"total_orders": True, "total_items": True, "total_revenue_inr": ":,.2f"},
-            title="Monthly Revenue Trend (INR) — Hover or Drag to Zoom",
-            labels={"year_month": "Month", "total_revenue_inr": "Revenue (₹)", "total_orders": "Orders"},
+        _tool_card("📈", "Plotly — Interactive Data Visualization", "Explore interactive line, bar, donut, regional, and custom charts built from real INR data.")
+        pl_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Monthly Revenue Trend",
+                "Option 2: Category-wise Sales",
+                "Option 3: Payment Distribution",
+                "Option 4: State-wise Sales",
+                "Option 5: Custom Chart Builder",
+            ],
+            horizontal=True,
+            key="lab_pl_opt",
         )
-        fig_ts.update_traces(line_color=ROYAL_BLUE, line_width=2.5)
-        fig_ts.update_layout(**PLOTLY_LAYOUT, height=360)
-        st.plotly_chart(fig_ts, width="stretch")
 
-    # 7. Streamlit — Interactive Web Components
+        if pl_opt.startswith("Option 1"):
+            fig = px.line(monthly_df, x="year_month", y="total_revenue_inr", markers=True, hover_data=["total_orders"], title="Monthly Revenue Trend (INR)", labels={"total_revenue_inr": "Revenue (₹)"})
+            fig.update_traces(line_color=ROYAL_BLUE)
+            fig.update_layout(**PLOTLY_LAYOUT, height=340)
+            st.plotly_chart(fig, width="stretch")
+
+        elif pl_opt.startswith("Option 2"):
+            metric_sel = st.radio("Metric", ["Revenue (INR)", "Item Quantity"], horizontal=True, key="lab_pl_metric")
+            if metric_sel.startswith("Revenue"):
+                cat_df = tx_df.groupby("category", as_index=False)["total_amount_inr"].sum().sort_values("total_amount_inr", ascending=False).head(12)
+                fig = px.bar(cat_df, x="category", y="total_amount_inr", title="Top 12 Categories by Revenue (INR)", labels={"total_amount_inr": "Revenue (₹)"})
+            else:
+                cat_df = tx_df.groupby("category", as_index=False)["order_item_id"].count().rename(columns={"order_item_id": "quantity"}).sort_values("quantity", ascending=False).head(12)
+                fig = px.bar(cat_df, x="category", y="quantity", title="Top 12 Categories by Item Quantity")
+            fig.update_traces(marker_color=ROYAL_BLUE)
+            fig.update_layout(**PLOTLY_LAYOUT, height=340)
+            st.plotly_chart(fig, width="stretch")
+
+        elif pl_opt.startswith("Option 3"):
+            pay_df = tx_df.groupby("payment_method", as_index=False)["total_amount_inr"].sum().sort_values("total_amount_inr", ascending=False)
+            fig = px.pie(pay_df, names="payment_method", values="total_amount_inr", hole=0.5, title="Payment Distribution by INR Value", color_discrete_sequence=BLUE_PALETTE)
+            fig.update_layout(**PLOTLY_LAYOUT, height=340)
+            st.plotly_chart(fig, width="stretch")
+
+        elif pl_opt.startswith("Option 4"):
+            st.caption("Note: Indian state labels are simulated mappings from original Olist Brazilian states.")
+            st_df = tx_df.groupby("customer_state", as_index=False)["total_amount_inr"].sum().sort_values("total_amount_inr", ascending=False).head(12)
+            fig = px.bar(st_df, x="customer_state", y="total_amount_inr", title="Top 12 States by Revenue (INR, Simulated Labels)", labels={"total_amount_inr": "Revenue (₹)"})
+            fig.update_traces(marker_color=NAVY_BLUE)
+            fig.update_layout(**PLOTLY_LAYOUT, height=340)
+            st.plotly_chart(fig, width="stretch")
+
+        else:
+            c1, c2, c3, c4 = st.columns(4)
+            x_col = c1.selectbox("X-Axis", ["category", "customer_state", "payment_method", "year_month"], key="lab_cb_x")
+            y_col = c2.selectbox("Y-Axis", ["total_amount_inr", "price_inr", "freight_value_inr", "delivery_days"], key="lab_cb_y")
+            agg_fn = c3.selectbox("Aggregation", ["sum", "mean", "count"], key="lab_cb_agg")
+            c_type = c4.selectbox("Chart Type", ["Bar", "Line", "Scatter", "Pie", "Donut", "Histogram", "Box", "Heatmap"], key="lab_cb_type")
+            if st.button("Run Demo", key="lab_pl_run5", type="primary"):
+                samp_cb = tx_df.sample(min(5000, len(tx_df)), random_state=42)
+                if c_type in {"Bar", "Line", "Pie", "Donut"}:
+                    gdf = samp_cb.groupby(x_col, as_index=False)[y_col].agg(agg_fn).sort_values(y_col, ascending=False).head(12)
+                    if c_type == "Bar":
+                        fig = px.bar(gdf, x=x_col, y=y_col, title=f"{agg_fn.title()} of {y_col} by {x_col}")
+                    elif c_type == "Line":
+                        fig = px.line(gdf.sort_values(x_col), x=x_col, y=y_col, markers=True, title=f"{agg_fn.title()} of {y_col} by {x_col}")
+                    elif c_type == "Pie":
+                        fig = px.pie(gdf, names=x_col, values=y_col, title=f"{y_col} Share by {x_col}")
+                    else:
+                        fig = px.pie(gdf, names=x_col, values=y_col, hole=0.5, title=f"{y_col} Share by {x_col}")
+                elif c_type == "Scatter":
+                    fig = px.scatter(samp_cb.head(1500), x="price_inr", y=y_col, color="payment_method", title=f"Scatter: price_inr vs {y_col}")
+                elif c_type == "Histogram":
+                    fig = px.histogram(samp_cb, x=y_col, nbins=30, title=f"Histogram of {y_col}")
+                elif c_type == "Box":
+                    top_x = samp_cb[x_col].value_counts().head(8).index
+                    fig = px.box(samp_cb[samp_cb[x_col].isin(top_x)], x=x_col, y=y_col, title=f"Box Plot: {y_col} by {x_col}")
+                else:
+                    num_cols = ["price_inr", "freight_value_inr", "total_amount_inr", "payment_installments", "delivery_days"]
+                    corr = samp_cb[num_cols].corr().round(2)
+                    fig = px.imshow(corr, text_auto=True, color_continuous_scale="Blues", title="Correlation Heatmap")
+                fig.update_layout(**PLOTLY_LAYOUT, height=360)
+                st.plotly_chart(fig, width="stretch")
+
+    # ------------------------------------------------------------------
+    # 7. STREAMLIT (4 Options)
+    # ------------------------------------------------------------------
     with tool_tabs[6]:
-        st.markdown("**Purpose:** Build interactive UI controls such as selectbox, slider, text input, and button.")
-        w1, w2, w3 = st.columns(3)
-        st_cat = w1.selectbox("Category", sorted(tx_df["category"].unique().tolist()), key="td_st_cat")
-        st_min = w2.slider("Minimum Price (INR)", 0, 15000, 1000, step=500, key="td_st_min")
-        st_kw = w3.text_input("Optional Keyword (State / Order ID)", "", key="td_st_kw")
-        if st.button("Run Demo: Filter Products", key="td_st_btn", type="primary"):
-            sub = tx_df[(tx_df["category"] == st_cat) & (tx_df["price_inr"] >= st_min)]
-            if st_kw.strip():
-                sub = sub[
-                    sub["customer_state"].str.contains(st_kw, case=False, na=False)
-                    | sub["order_id"].str.contains(st_kw, case=False, na=False)
-                ]
-            st.write(f"Matched **{len(sub):,}** records.")
-            st.dataframe(
-                sub[["order_id", "product_id", "category", "customer_state", "price_inr", "total_amount_inr"]].head(20),
-                width="stretch",
-                hide_index=True,
-            )
+        _tool_card("⚡", "Streamlit — Interactive Web Components", "Test reactive filters, searchable tables, KPI cards, and user input widgets.")
+        st_opt = st.radio(
+            "Select Demonstration",
+            [
+                "Option 1: Dynamic Product Filter",
+                "Option 2: Interactive Data Table",
+                "Option 3: KPI Dashboard",
+                "Option 4: User Input Components",
+            ],
+            horizontal=True,
+            key="lab_st_opt",
+        )
+
+        if st_opt.startswith("Option 1"):
+            c1, c2, c3 = st.columns(3)
+            cat_s = c1.selectbox("Category", sorted(tx_df["category"].unique().tolist()), key="lab_st_cat1")
+            pr_range = c2.slider("Price Range (INR)", 0, 50000, (500, 10000), step=500, key="lab_st_pr1")
+            kw = c3.text_input("Keyword (State / Order ID)", "", key="lab_st_kw1")
+            if st.button("Run Demo", key="lab_st_run1", type="primary"):
+                sub = tx_df[(tx_df["category"] == cat_s) & (tx_df["price_inr"].between(pr_range[0], pr_range[1]))]
+                if kw.strip():
+                    sub = sub[sub["customer_state"].str.contains(kw, case=False, na=False) | sub["order_id"].str.contains(kw, case=False, na=False)]
+                st.write(f"Matched **{len(sub):,}** records.")
+                st.dataframe(sub[["order_id", "product_id", "category", "customer_state", "price_inr", "total_amount_inr"]].head(25), width="stretch", hide_index=True)
+
+        elif st_opt.startswith("Option 2"):
+            c1, c2, c3 = st.columns(3)
+            ds_sel = c1.selectbox("Dataset", ["Transactions (INR)", "Monthly Sales", "Cancelled Orders"], key="lab_st_ds2")
+            srch = c2.text_input("Search", "", key="lab_st_srch2")
+            base_t = tx_df[["order_id", "customer_state", "category", "payment_method", "total_amount_inr"]].head(5000) if ds_sel.startswith("Trans") else (monthly_df if ds_sel.startswith("Monthly") else cancelled_df)
+            scol = c3.selectbox("Sort Column", base_t.columns.tolist(), key="lab_st_scol2")
+            if srch.strip():
+                str_c = base_t.select_dtypes(include=["object", "string"]).columns
+                if len(str_c) > 0:
+                    base_t = base_t[base_t[str_c].astype(str).apply(lambda c: c.str.contains(srch, case=False, na=False)).any(axis=1)]
+            base_t = base_t.sort_values(scol, ascending=False)
+            st.dataframe(base_t.head(200), width="stretch", hide_index=True)
+            st.download_button("Download CSV", base_t.head(5000).to_csv(index=False).encode("utf-8"), "streamlit_table.csv", "text/csv")
+
+        elif st_opt.startswith("Option 3"):
+            c1, c2 = st.columns(2)
+            cat_k = c1.selectbox("Category", ["All"] + sorted(tx_df["category"].unique().tolist()), key="lab_st_cat3")
+            min_d, max_d = tx_df["order_purchase_timestamp"].min().date(), tx_df["order_purchase_timestamp"].max().date()
+            dr = c2.date_input("Date Range", value=(min_d, max_d), min_value=min_d, max_value=max_d, key="lab_st_dr3")
+            sub = tx_df if cat_k == "All" else tx_df[tx_df["category"] == cat_k]
+            if isinstance(dr, tuple) and len(dr) == 2:
+                sub = sub[(sub["order_purchase_timestamp"] >= pd.Timestamp(dr[0])) & (sub["order_purchase_timestamp"] <= pd.Timestamp(dr[1]) + pd.Timedelta(days=1))]
+            ords = int(sub["order_id"].nunique())
+            rev = float(sub["total_amount_inr"].sum())
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Revenue (INR)", f"₹{rev:,.0f}")
+            k2.metric("Orders", f"{ords:,}")
+            k3.metric("Avg Order Value (INR)", f"₹{(rev / max(ords, 1)):,.2f}")
+
+        else:
+            w1, w2, w3, w4 = st.columns(4)
+            sel_pay = w1.selectbox("Payment (selectbox)", ["All"] + sorted(tx_df["payment_method"].unique().tolist()), key="lab_w_sel")
+            sel_sts = w2.multiselect("States (multiselect)", sorted(tx_df["customer_state"].unique().tolist()), default=["Maharashtra", "Karnataka"], key="lab_w_ms")
+            min_inst = w3.number_input("Min Installments (number_input)", 1, 24, 1, key="lab_w_num")
+            only_hi = w4.checkbox("High-Value Only > ₹2,500 (checkbox)", value=False, key="lab_w_chk")
+            if st.button("Run Demo", key="lab_st_run4", type="primary"):
+                sub = tx_df[tx_df["payment_installments"] >= min_inst]
+                if sel_pay != "All":
+                    sub = sub[sub["payment_method"] == sel_pay]
+                if sel_sts:
+                    sub = sub[sub["customer_state"].isin(sel_sts)]
+                if only_hi:
+                    sub = sub[sub["total_amount_inr"] > 2500]
+                st.success(f"Filtered down to **{len(sub):,}** rows.")
+                st.dataframe(sub[["order_id", "customer_state", "category", "payment_method", "payment_installments", "total_amount_inr"]].head(15), width="stretch", hide_index=True)
