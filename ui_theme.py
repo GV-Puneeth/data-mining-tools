@@ -144,7 +144,7 @@ def inject_theme_css(is_dark: bool) -> None:
         }}
         [data-testid="stHeader"] {{
             background-color: {bg} !important;
-            border-bottom: 1px solid {border};
+            height: 3.2rem;
         }}
         [data-testid="stToolbar"] * {{
             color: {text_primary} !important;
@@ -157,7 +157,7 @@ def inject_theme_css(is_dark: bool) -> None:
             color: {text_primary};
         }}
         .block-container {{
-            padding-top: 1.9rem;
+            padding-top: 4.2rem;
             padding-bottom: 2.8rem;
             max-width: 1440px;
         }}
