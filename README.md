@@ -7,8 +7,9 @@ A professional SaaS-style E-Commerce Data Mining and Business Intelligence platf
 - **Original Source:** [Brazilian E-Commerce Public Dataset by Olist (Kaggle)](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
 - **Scale:** 99,441 real orders, 112,650 order items, 103,886 payments, 99,224 customer reviews, 32,951 products, 3,095 sellers, 1,000,163 geolocation records, and 71 English category translations (2016–2018).
 - **Geography & Currency Disclosure:**
-  - Customer and seller state/city labels are **simulated deterministic mappings** to Indian states/cities for a Flipkart-inspired academic demonstration, **not** actual Flipkart customer locations.
-  - Original transaction values are in **Brazilian Real (BRL)**. Simulated INR figures use an illustrative conversion rate of `1 BRL = 15.5 INR`.
+  - The underlying transaction data is from the Brazilian Olist marketplace.
+  - Monetary values are converted from **Brazilian Real (BRL)** to **Indian Rupees (INR ₹)** for demonstration purposes using the configurable rate **`1 BRL = ₹16.06 INR`** (Xe.com mid-market reference rate, `2026-12-13`), while preserving all original BRL columns in `data/raw/`.
+  - Customer and seller state/city labels are **simulated deterministic mappings** to Indian states/cities, **not** actual Flipkart customer locations.
 - **Warehouse Design:** Original Kaggle CSVs are preserved untouched in `data/raw/`. `data/loader.py` validates schemas, separates `1,234` cancelled/unavailable orders into `data/processed/cancelled_orders.csv`, joins active order tables (`112,101` rows), aggregates geolocation into `geolocation_summary`, and builds the indexed SQLite warehouse at `data/processed/olist.db`.
 
 ## Project Architecture

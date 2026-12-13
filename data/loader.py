@@ -17,7 +17,9 @@ DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_DIR = os.path.join(DATA_DIR, "raw")
 PROCESSED_DIR = os.path.join(DATA_DIR, "processed")
 DB_PATH = os.path.join(PROCESSED_DIR, "olist.db")
-BRL_TO_INR_RATE = 15.5  # Simulated BRL-to-INR conversion factor for Flipkart-inspired display
+BRL_TO_INR_RATE = 16.06  # Xe.com mid-market reference rate
+CONVERSION_DATE = "2026-12-13"
+CONVERSION_SOURCE = "Xe.com mid-market rate"
 
 BRAZIL_TO_INDIA_STATE: dict[str, tuple[str, str]] = {
     "SP": ("MH", "Mumbai"),
@@ -55,8 +57,10 @@ DATASET_ATTRIBUTION = {
     "url": "https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce",
     "period": "2016-09 to 2018-10",
     "currency_note": (
-        f"Original transaction amounts are in Brazilian Real (BRL). Simulated INR values "
-        f"use a fixed illustrative rate of 1 BRL = {BRL_TO_INR_RATE} INR."
+        "The underlying transaction data is from the Brazilian Olist marketplace. "
+        f"Monetary values are converted from Brazilian Real (BRL) to Indian Rupees (INR) "
+        f"for demonstration purposes using 1 BRL = ₹{BRL_TO_INR_RATE:.2f} INR "
+        f"({CONVERSION_SOURCE}, {CONVERSION_DATE})."
     ),
     "geo_note": (
         "Indian state and city labels are simulated deterministic mappings from original "
@@ -264,7 +268,7 @@ def build_processed_warehouse(
             how="left",
         )
         .merge(
-            primary_pay[["order_id", "payment_method", "payment_installments"]],
+            primary_pay[["order_id", "payment_method", "payment_installments", "payment_value"]],
             on="order_id",
             how="left",
         )
@@ -275,8 +279,15 @@ def build_processed_warehouse(
     tx["payment_installments"] = tx["payment_installments"].fillna(1).astype(int)
     tx["price"] = tx["price"].astype(float)
     tx["freight_value"] = tx["freight_value"].fillna(0.0).astype(float)
+    tx["payment_value"] = tx["payment_value"].fillna(0.0).astype(float)
     tx["total_amount"] = (tx["price"] + tx["freight_value"]).round(2)
-    tx["total_amount_inr"] = (tx["total_amount"] * BRL_TO_INR_RATE).round(2)
+
+    # Convert monetary columns from BRL to INR (rounded to 2 decimal places)
+    tx["price_inr"] = (tx["price"] * BRL_TO_INR_RATE).round(2)
+    tx["freight_value_inr"] = (tx["freight_value"] * BRL_TO_INR_RATE).round(2)
+    tx["payment_value_inr"] = (tx["payment_value"] * BRL_TO_INR_RATE).round(2)
+    tx["total_amount_inr"] = (tx["price_inr"] + tx["freight_value_inr"]).round(2)
+
     tx["order_date"] = tx["order_purchase_timestamp"].dt.strftime("%Y-%m-%d")
     tx["year_month"] = tx["order_purchase_timestamp"].dt.to_period("M").astype(str)
     tx["delivery_days"] = (
@@ -292,6 +303,7 @@ def build_processed_warehouse(
             total_orders=("order_id", "nunique"),
             total_items=("order_item_id", "count"),
             avg_freight=("freight_value", "mean"),
+            avg_freight_inr=("freight_value_inr", "mean"),
         )
         .sort_values("year_month")
         .reset_index(drop=True)
@@ -299,6 +311,7 @@ def build_processed_warehouse(
     monthly_sales["total_revenue"] = monthly_sales["total_revenue"].round(2)
     monthly_sales["total_revenue_inr"] = monthly_sales["total_revenue_inr"].round(2)
     monthly_sales["avg_freight"] = monthly_sales["avg_freight"].round(2)
+    monthly_sales["avg_freight_inr"] = monthly_sales["avg_freight_inr"].round(2)
 
     # Enrich reviews with order status & purchase date
     reviews_clean = reviews.merge(
@@ -341,6 +354,11 @@ def build_processed_warehouse(
     # Build indexed SQLite warehouse
     if os.path.exists(db_path):
         os.remove(db_path)
+
+    # Preserve raw BRL columns and add INR columns to order_items & order_payments in warehouse
+    items["price_inr"] = (items["price"].astype(float) * BRL_TO_INR_RATE).round(2)
+    items["freight_value_inr"] = (items["freight_value"].fillna(0.0).astype(float) * BRL_TO_INR_RATE).round(2)
+    payments["payment_value_inr"] = (payments["payment_value"].astype(float) * BRL_TO_INR_RATE).round(2)
 
     with sqlite3.connect(db_path) as conn:
         orders.to_sql("orders", conn, index=False)

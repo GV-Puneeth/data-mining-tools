@@ -182,10 +182,12 @@ def select_feature_subset(
     transactions: pd.DataFrame,
     k: int = 4,
 ) -> pd.DataFrame:
-    """Select top-k numeric predictors of total_amount using ANOVA F-test (SelectKBest)."""
+    """Select top-k numeric predictors of total_amount_inr using ANOVA F-test (SelectKBest)."""
     df = create_engineered_features(transactions)
+    target_col = "total_amount_inr" if "total_amount_inr" in df.columns else "total_amount"
+    freight_col = "freight_value_inr" if "freight_value_inr" in df.columns else "freight_value"
     candidates = [
-        "freight_value",
+        freight_col,
         "freight_ratio",
         "payment_installments",
         "product_weight_g",
@@ -194,11 +196,11 @@ def select_feature_subset(
         "is_high_installment",
         "is_late_delivery",
     ]
-    sub = df[candidates + ["total_amount"]].dropna().head(10000)
+    sub = df[candidates + [target_col]].dropna().head(10000)
     if len(sub) < 10:
         return pd.DataFrame(columns=["feature", "f_score", "p_value", "selected"])
     X = sub[candidates].to_numpy(dtype=float)
-    y = sub["total_amount"].to_numpy(dtype=float)
+    y = sub[target_col].to_numpy(dtype=float)
     k = max(1, min(k, len(candidates)))
     selector = SelectKBest(score_func=f_regression, k=k)
     selector.fit(X, y)
@@ -288,12 +290,13 @@ def compute_rfm(transactions: pd.DataFrame) -> pd.DataFrame:
     snapshot_date = tx["order_purchase_timestamp"].max() + pd.Timedelta(days=1)
 
     id_col = "customer_unique_id" if "customer_unique_id" in tx.columns else "customer_id"
+    amt_col = "total_amount_inr" if "total_amount_inr" in tx.columns else "total_amount"
     rfm = (
         tx.groupby(id_col, as_index=False)
         .agg(
             recency=("order_purchase_timestamp", lambda s: int((snapshot_date - s.max()).days)),
             frequency=("order_id", "nunique"),
-            monetary=("total_amount", "sum"),
+            monetary=(amt_col, "sum"),
         )
         .rename(columns={id_col: "customer_id"})
     )
@@ -430,22 +433,24 @@ def run_classification(
     sample_limit: int = 20000,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Predict High-Value Order (top 25% total_amount) using Scikit-learn classifiers."""
+    """Predict High-Value Order (top 25% total_amount_inr) using Scikit-learn classifiers."""
     df = create_engineered_features(transactions)
+    amt_col = "total_amount_inr" if "total_amount_inr" in df.columns else "total_amount"
+    freight_col = "freight_value_inr" if "freight_value_inr" in df.columns else "freight_value"
     feature_cols = [
-        "freight_value",
+        freight_col,
         "freight_ratio",
         "payment_installments",
         "product_weight_g",
         "product_photos_qty",
         "delivery_days",
     ]
-    df = df.dropna(subset=feature_cols + ["total_amount"]).copy()
+    df = df.dropna(subset=feature_cols + [amt_col]).copy()
     if len(df) > sample_limit:
         df = df.sample(n=sample_limit, random_state=seed).reset_index(drop=True)
 
-    threshold = float(df["total_amount"].quantile(0.75))
-    y = (df["total_amount"] >= threshold).astype(int).to_numpy()
+    threshold = float(df[amt_col].quantile(0.75))
+    y = (df[amt_col] >= threshold).astype(int).to_numpy()
     X = df[feature_cols].to_numpy(dtype=float)
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -506,35 +511,36 @@ def forecast_monthly_sales(
     if len(full_months) >= 6:
         df = full_months
 
-    y = df["total_revenue"].to_numpy(dtype=float)
+    rev_col = "total_revenue_inr" if "total_revenue_inr" in df.columns else "total_revenue"
+    y = df[rev_col].to_numpy(dtype=float)
     n = len(y)
     t = np.arange(n, dtype=float)
 
     slope, intercept = np.polyfit(t, y, 1)
     trend_fit = slope * t + intercept
-    df["moving_avg"] = df["total_revenue"].rolling(window=ma_window, min_periods=1).mean().round(2)
+    df["moving_avg_inr"] = df[rev_col].rolling(window=ma_window, min_periods=1).mean().round(2)
 
     ses = [y[0]]
     for i in range(1, n):
         ses.append(alpha * y[i] + (1.0 - alpha) * ses[-1])
-    df["exp_smoothing"] = np.round(ses, 2)
-    df["linear_trend"] = np.round(trend_fit, 2)
+    df["exp_smoothing_inr"] = np.round(ses, 2)
+    df["linear_trend_inr"] = np.round(trend_fit, 2)
 
     rmse_trend = float(np.sqrt(np.mean((y - trend_fit) ** 2)))
     rmse_ses = float(np.sqrt(np.mean((y - np.array(ses)) ** 2)))
 
     last_period = pd.Period(df["year_month"].iloc[-1], freq="M")
     future_rows = []
-    last_ma = float(df["total_revenue"].iloc[-ma_window:].mean())
+    last_ma = float(df[rev_col].iloc[-ma_window:].mean())
     last_ses = float(ses[-1])
     for step in range(1, horizon + 1):
         fut_period = str(last_period + step)
         fut_t = n - 1 + step
         future_rows.append({
             "year_month": fut_period,
-            "trend_forecast": round(float(slope * fut_t + intercept), 2),
-            "moving_avg_forecast": round(last_ma, 2),
-            "exp_smoothing_forecast": round(last_ses, 2),
+            "trend_forecast_inr": round(float(slope * fut_t + intercept), 2),
+            "moving_avg_forecast_inr": round(last_ma, 2),
+            "exp_smoothing_forecast_inr": round(last_ses, 2),
         })
 
     return {
@@ -648,9 +654,13 @@ def detect_transaction_anomalies(
     transactions: pd.DataFrame,
     z_threshold: float = 3.0,
 ) -> dict[str, Any]:
-    """Detect anomalous Olist transactions using Z-score on price, freight, and total_amount."""
+    """Detect anomalous transactions using Z-score on INR price, freight, and total_amount_inr."""
     df = transactions.copy()
-    cols = ["price", "freight_value", "total_amount"]
+    cols = (
+        ["price_inr", "freight_value_inr", "total_amount_inr"]
+        if "total_amount_inr" in df.columns
+        else ["price", "freight_value", "total_amount"]
+    )
     z_scores = pd.DataFrame(index=df.index)
     for col in cols:
         mean = df[col].mean()
