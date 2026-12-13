@@ -28,9 +28,9 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Persistent Light / Dark Theme State
+# Persistent Dark / Light Theme State (Dark SaaS foundation by default)
 if "theme_mode" not in st.session_state:
-    st.session_state["theme_mode"] = "Light"
+    st.session_state["theme_mode"] = "Dark"
 
 is_dark = st.session_state["theme_mode"] == "Dark"
 ui.inject_theme_css(is_dark)
