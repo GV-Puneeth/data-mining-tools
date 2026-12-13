@@ -142,6 +142,13 @@ def inject_theme_css(is_dark: bool) -> None:
             color: {text_primary};
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }}
+        [data-testid="stHeader"] {{
+            background-color: {bg} !important;
+            border-bottom: 1px solid {border};
+        }}
+        [data-testid="stToolbar"] * {{
+            color: {text_primary} !important;
+        }}
         [data-testid="stSidebar"] {{
             background-color: {sidebar_bg};
             border-right: 1px solid {border};
@@ -303,17 +310,43 @@ def inject_theme_css(is_dark: bool) -> None:
             transform: translateY(-1px);
             box-shadow: 0 4px 14px rgba(79, 70, 229, 0.42);
         }}
-        div.stButton > button[kind="secondary"] {{
+        div.stButton > button[kind="secondary"],
+        [data-testid="stDownloadButton"] button,
+        div.stDownloadButton > button {{
             background-color: {surface_elev} !important;
             border: 1px solid {border} !important;
             color: {text_primary} !important;
-            border-radius: 8px;
-            font-weight: 600;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+            padding: 0.44rem 1.05rem !important;
             transition: border-color 0.15s ease, transform 0.14s ease;
         }}
-        div.stButton > button[kind="secondary"]:hover {{
+        div.stButton > button[kind="secondary"]:hover,
+        [data-testid="stDownloadButton"] button:hover,
+        div.stDownloadButton > button:hover {{
             border-color: #3B82F6 !important;
+            color: {text_primary} !important;
             transform: translateY(-1px);
+        }}
+        [data-testid="stExpander"] {{
+            background-color: {surface_elev} !important;
+            border: 1px solid {border} !important;
+            border-radius: 10px !important;
+        }}
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] summary * {{
+            color: {text_primary} !important;
+        }}
+        [data-testid="stSelectbox"] label,
+        [data-testid="stMultiSelect"] label,
+        [data-testid="stTextInput"] label,
+        [data-testid="stNumberInput"] label,
+        [data-testid="stDateInput"] label,
+        [data-testid="stSlider"] label,
+        [data-testid="stRadio"] label,
+        [data-testid="stCheckbox"] label,
+        [data-testid="stTextArea"] label {{
+            color: {text_primary} !important;
         }}
 
         /* Branded Sidebar Card */
