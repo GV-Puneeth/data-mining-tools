@@ -858,21 +858,20 @@ elif page.startswith("D."):
 
 
 # ===========================================================================
-# E. TOOLS DEMONSTRATION
+# E. TOOLS DEMONSTRATION (7 Data Mining Tools)
 # ===========================================================================
 else:
     st.subheader("E. Tools Demonstration")
-    st.caption("Beginner-friendly walkthrough of Pandas, NumPy, SQLite, Scikit-learn, MLxtend, VADER, Plotly, and Streamlit using INR-converted data.")
+    st.caption("Beginner-friendly walkthrough of the 7 core data mining tools — Pandas, SQLite, Scikit-learn, MLxtend, VADER, Plotly, and Streamlit — using INR-converted data.")
 
     tool_tabs = st.tabs([
         "1. Pandas",
-        "2. NumPy",
-        "3. SQLite",
-        "4. Scikit-learn",
-        "5. MLxtend",
-        "6. VADER",
-        "7. Plotly",
-        "8. Streamlit",
+        "2. SQLite",
+        "3. Scikit-learn",
+        "4. MLxtend",
+        "5. VADER",
+        "6. Plotly",
+        "7. Streamlit",
     ])
 
     with tool_tabs[0]:
@@ -927,23 +926,10 @@ else:
                 st.dataframe(desc, width="stretch", hide_index=True)
 
     with tool_tabs[1]:
-        st.write("**NumPy** performs vectorized numerical calculations (mean, median, standard deviation, and Z-scores) on INR order values.")
-        st.code("arr = tx_df['total_amount_inr'].to_numpy()\nz = (arr - np.mean(arr)) / np.std(arr)", language="python")
-        if st.button("Run Demo: NumPy Stats", key="td_np_btn", type="primary"):
-            arr = tx_df["total_amount_inr"].to_numpy(dtype=float)
-            z_arr = (arr - np.mean(arr)) / max(float(np.std(arr)), 1e-9)
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Mean (INR)", f"₹{np.mean(arr):,.2f}")
-            c2.metric("Median (INR)", f"₹{np.median(arr):,.2f}")
-            c3.metric("Std Dev (INR)", f"₹{np.std(arr):,.2f}")
-            c4.metric("95th Percentile (INR)", f"₹{np.percentile(arr, 95):,.2f}")
-            st.write(f"Orders with `|Z-score| > 3.0`: **{int((np.abs(z_arr) > 3.0).sum()):,}**")
-
-    with tool_tabs[2]:
         st.write("**SQLite** executes validated read-only SQL queries directly against `data/processed/olist.db`.")
         sql_presets = {
             "Q1: Revenue by Payment Method (INR)": "SELECT payment_method, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount_inr), 2) AS revenue_inr FROM transactions GROUP BY payment_method ORDER BY revenue_inr DESC;",
-            "Q2: Top 5 States by Revenue (INR)": "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount_inr), 2) AS revenue_inr FROM transactions GROUP BY customer_state ORDER BY revenue_inr DESC LIMIT 5;",
+            "Q2: Top 5 Indian States by Revenue (INR)": "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount_inr), 2) AS revenue_inr FROM transactions GROUP BY customer_state ORDER BY revenue_inr DESC LIMIT 5;",
             "Q3: Cancelled Order Statuses": "SELECT order_status, COUNT(*) AS count FROM cancelled_orders GROUP BY order_status;",
         }
         sql_c = st.radio("Select SQL Query", list(sql_presets.keys()), horizontal=True, key="td_sql_q")
@@ -954,7 +940,7 @@ else:
             except Exception as exc:
                 st.error(f"SQL Error: {exc}")
 
-    with tool_tabs[3]:
+    with tool_tabs[2]:
         st.write("**Scikit-learn** trains KMeans clustering and Decision Tree classification on INR-converted transaction data.")
         sk_q = st.radio("Select Scikit-learn Demo", ["Q1: Decision Tree Classification", "Q2: K-Means RFM Clustering"], horizontal=True, key="td_sk_q")
         if st.button("Run Demo", key="td_sk_btn", type="primary"):
@@ -967,20 +953,20 @@ else:
                 st.metric("Silhouette Score", f"{res['silhouette_score']:.4f}")
                 st.dataframe(res["summary"].rename(columns={"avg_monetary": "avg_monetary_inr"}), width="stretch", hide_index=True)
 
-    with tool_tabs[4]:
+    with tool_tabs[3]:
         st.write("**MLxtend** mines co-purchased category rules with Support, Confidence, and Lift.")
         if st.button("Run Demo: Apriori", key="td_ap_btn", type="primary"):
             ap = tech.run_apriori(tx_df, min_support=0.005, min_confidence=0.10, max_len=2)
             st.dataframe(ap["rules"].head(10), width="stretch", hide_index=True)
 
-    with tool_tabs[5]:
+    with tool_tabs[4]:
         st.write("**VADER** scores review text polarity into Positive, Neutral, or Negative sentiment.")
         rev_in = st.text_input("Enter review text:", "Great product quality and super fast delivery!", key="td_vader_in")
         if st.button("Run Demo: Score Sentiment", key="td_vader_btn", type="primary"):
             sc = tech.score_single_review(rev_in)
             st.success(f"Sentiment: **{sc['predicted_sentiment']}** (Compound: `{sc['compound']}`)")
 
-    with tool_tabs[6]:
+    with tool_tabs[5]:
         st.write("**Plotly** renders interactive Line, Bar, and Donut charts on INR sales data.")
         pl_type = st.radio("Chart Type", ["Line", "Bar", "Donut"], horizontal=True, key="td_pl_type")
         if st.button("Run Demo: Render Chart", key="td_pl_btn", type="primary"):
@@ -994,7 +980,7 @@ else:
             fig.update_layout(**PLOTLY_LAYOUT, height=340)
             st.plotly_chart(fig, width="stretch")
 
-    with tool_tabs[7]:
+    with tool_tabs[6]:
         st.write("**Streamlit** provides reactive widgets (`selectbox`, `slider`, `text_input`, `button`) for live filtering in INR.")
         s1, s2, s3 = st.columns(3)
         st_cat = s1.selectbox("Category", sorted(tx_df["category"].unique().tolist()), key="td_st_cat")
