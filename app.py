@@ -858,137 +858,155 @@ elif page.startswith("D."):
 
 
 # ===========================================================================
-# E. TOOLS DEMONSTRATION (7 Data Mining Tools)
+# E. TOOLS DEMONSTRATION (7 Data Mining Tools — Teammate Walkthrough)
 # ===========================================================================
 else:
     st.subheader("E. Tools Demonstration")
-    st.caption("Beginner-friendly walkthrough of the 7 core data mining tools — Pandas, SQLite, Scikit-learn, MLxtend, VADER, Plotly, and Streamlit — using INR-converted data.")
+    st.caption("Practical walkthrough of the 7 core tools on the real Kaggle Olist dataset (INR-converted).")
 
     tool_tabs = st.tabs([
-        "1. Pandas",
-        "2. SQLite",
-        "3. Scikit-learn",
-        "4. MLxtend",
-        "5. VADER",
-        "6. Plotly",
-        "7. Streamlit",
+        "1. Pandas — Data Inspection & Cleaning",
+        "2. SQLite — Database Querying",
+        "3. Scikit-learn — Classification, Clustering & Demand Prediction",
+        "4. MLxtend — Apriori Market Basket Analysis",
+        "5. VADER — Customer Review Sentiment Analysis",
+        "6. Plotly — Interactive Sales Visualization",
+        "7. Streamlit — Interactive Web Components",
     ])
 
+    # 1. Pandas — Data Inspection & Cleaning
     with tool_tabs[0]:
-        st.write("**Pandas** loads, audits, cleans, and inspects any attribute in the transaction dataset.")
-        pd_col1, pd_col2 = st.columns([1.4, 1])
-        with pd_col1:
-            pd_q = st.radio(
-                "Select Pandas Demo",
-                ["Q1: Missing-Value Audit", "Q2: Top Values by Attribute", "Q3: Summary Stats by Attribute"],
-                horizontal=True,
-                key="td_pd_q",
+        st.markdown("**Purpose:** Load CSVs, inspect missing/duplicate values, and clean data.")
+        raw_tx = data["transactions"]
+        m1, m2 = st.columns(2)
+        m1.metric("Missing Cells (Before Cleaning)", f"{int(raw_tx.isna().sum().sum()):,}")
+        m2.metric("Duplicate Rows (Before Cleaning)", f"{int(raw_tx.duplicated().sum()):,}")
+        st.dataframe(tech.get_missing_value_audit(raw_tx).head(8), width="stretch", hide_index=True)
+
+        if st.button("Run Demo: Clean Data", key="td_pd_btn", type="primary"):
+            cleaned = tech.preprocess_data(data["customers"], raw_tx)
+            st.session_state["td_pd_res"] = cleaned
+
+        if "td_pd_res" in st.session_state:
+            c = st.session_state["td_pd_res"]
+            st.success(
+                f"Cleaned! Missing cells reduced from {c['missing_before']['transactions_nulls']:,} "
+                f"to {c['missing_after']['transactions_nulls']:,} (remaining nulls are delivery dates on in-transit orders)."
             )
-        with pd_col2:
-            cat_attrs = ["customer_state", "customer_city", "category", "payment_method", "order_status"]
-            num_attrs = ["total_amount_inr", "price_inr", "freight_value_inr", "payment_installments", "delivery_days", "product_weight_g", "product_photos_qty"]
-            if pd_q.startswith("Q2"):
-                sel_attr = st.selectbox("Choose Categorical Attribute", cat_attrs, key="td_pd_cat_attr")
-            elif pd_q.startswith("Q3"):
-                sel_attr = st.selectbox("Choose Numeric Attribute", num_attrs, key="td_pd_num_attr")
-            else:
-                sel_attr = st.selectbox("Choose Attribute to Audit", cat_attrs + num_attrs, key="td_pd_audit_attr")
+            st.dataframe(
+                c["transactions_clean"][["order_id", "customer_state", "category", "price_inr", "freight_value_inr", "total_amount_inr"]].head(8),
+                width="stretch",
+                hide_index=True,
+            )
 
-        if pd_q.startswith("Q1"):
-            st.code(f"tx_df['{sel_attr}'].isna().sum()  # Missing-value & dtype audit", language="python")
-        elif pd_q.startswith("Q2"):
-            st.code(f"tx_df['{sel_attr}'].value_counts().head(10).reset_index()", language="python")
-        else:
-            st.code(f"tx_df['{sel_attr}'].describe().to_frame()", language="python")
-
-        preview_cols = ["order_id", sel_attr] if sel_attr != "order_id" else ["order_id", "category"]
-        if "total_amount_inr" not in preview_cols:
-            preview_cols.append("total_amount_inr")
-        st.caption(f"Input Table Preview (`{sel_attr}`):")
-        st.dataframe(tx_df[preview_cols].head(5), width="stretch", hide_index=True)
-
-        if st.button("Run Demo", key="td_pd_btn", type="primary"):
-            if pd_q.startswith("Q1"):
-                audit = tech.get_missing_value_audit(tx_df)
-                st.dataframe(audit[audit["column"] == sel_attr], width="stretch", hide_index=True)
-                st.dataframe(audit.head(8), width="stretch", hide_index=True)
-            elif pd_q.startswith("Q2"):
-                vc = tx_df[sel_attr].value_counts().head(10).reset_index()
-                vc.columns = [sel_attr, "count"]
-                st.dataframe(vc, width="stretch", hide_index=True)
-                fig_pd = px.bar(vc, x=sel_attr, y="count", title=f"Top 10 `{sel_attr}` Values")
-                fig_pd.update_traces(marker_color=ROYAL_BLUE)
-                fig_pd.update_layout(**PLOTLY_LAYOUT, height=280)
-                st.plotly_chart(fig_pd, width="stretch")
-            else:
-                desc = tx_df[sel_attr].describe().round(2).reset_index()
-                desc.columns = ["statistic", sel_attr]
-                st.dataframe(desc, width="stretch", hide_index=True)
-
+    # 2. SQLite — Database Querying
     with tool_tabs[1]:
-        st.write("**SQLite** executes validated read-only SQL queries directly against `data/processed/olist.db`.")
-        sql_presets = {
-            "Q1: Revenue by Payment Method (INR)": "SELECT payment_method, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount_inr), 2) AS revenue_inr FROM transactions GROUP BY payment_method ORDER BY revenue_inr DESC;",
-            "Q2: Top 5 Indian States by Revenue (INR)": "SELECT customer_state, COUNT(DISTINCT order_id) AS orders, ROUND(SUM(total_amount_inr), 2) AS revenue_inr FROM transactions GROUP BY customer_state ORDER BY revenue_inr DESC LIMIT 5;",
-            "Q3: Cancelled Order Statuses": "SELECT order_status, COUNT(*) AS count FROM cancelled_orders GROUP BY order_status;",
-        }
-        sql_c = st.radio("Select SQL Query", list(sql_presets.keys()), horizontal=True, key="td_sql_q")
-        sql_input = st.text_area("SQL Query (Read-Only SELECT)", sql_presets[sql_c], height=90, key="td_sql_txt")
-        if st.button("Run Demo", key="td_sql_btn", type="primary"):
+        st.markdown("**Purpose:** Query structured e-commerce tables in `data/processed/olist.db`.")
+        demo_sql = (
+            "SELECT category, COUNT(*) AS line_items, ROUND(SUM(total_amount_inr), 2) AS revenue_inr\n"
+            "FROM transactions\n"
+            "GROUP BY category\n"
+            "ORDER BY revenue_inr DESC\n"
+            "LIMIT 15;"
+        )
+        sql_input = st.text_area("SQL Query (Read-Only SELECT)", demo_sql, height=120, key="td_sql_txt")
+        if st.button("Run Demo: Execute SQL Query", key="td_sql_btn", type="primary"):
             try:
-                st.dataframe(tech.run_sql_query(DB_PATH, sql_input), width="stretch", hide_index=True)
+                st.session_state["td_sql_res"] = tech.run_sql_query(DB_PATH, sql_input)
             except Exception as exc:
                 st.error(f"SQL Error: {exc}")
+        if "td_sql_res" in st.session_state:
+            st.dataframe(st.session_state["td_sql_res"], width="stretch", hide_index=True)
 
+    # 3. Scikit-learn — Classification, Clustering & Demand Prediction
     with tool_tabs[2]:
-        st.write("**Scikit-learn** trains KMeans clustering and Decision Tree classification on INR-converted transaction data.")
-        sk_q = st.radio("Select Scikit-learn Demo", ["Q1: Decision Tree Classification", "Q2: K-Means RFM Clustering"], horizontal=True, key="td_sk_q")
-        if st.button("Run Demo", key="td_sk_btn", type="primary"):
-            if sk_q.startswith("Q1"):
-                res = tech.run_classification(tx_df, model_type="Decision Tree", sample_limit=10000)
-                st.metric("Test Accuracy", f"{res['accuracy']:.2%}")
-                st.dataframe(res["feature_importances"], width="stretch", hide_index=True)
-            else:
-                res = tech.run_kmeans_rfm(get_rfm_df(), k=4)
-                st.metric("Silhouette Score", f"{res['silhouette_score']:.4f}")
-                st.dataframe(res["summary"].rename(columns={"avg_monetary": "avg_monetary_inr"}), width="stretch", hide_index=True)
+        st.markdown("**Purpose:** Run Decision Tree classification, K-Means RFM clustering, and monthly demand prediction.")
+        if st.button("Run Demo: Train Models & Predict", key="td_sk_btn", type="primary"):
+            st.session_state["td_sk_res"] = {
+                "clf": tech.run_classification(tx_df, model_type="Decision Tree", sample_limit=15000),
+                "km": tech.run_kmeans_rfm(get_rfm_df(), k=4),
+                "fc": tech.forecast_monthly_sales(monthly_df, horizon=3),
+            }
+        if "td_sk_res" in st.session_state:
+            sk = st.session_state["td_sk_res"]
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Decision Tree Accuracy", f"{sk['clf']['accuracy']:.2%}")
+            k2.metric("K-Means Silhouette (k=4)", f"{sk['km']['silhouette_score']:.4f}")
+            k3.metric("Next-Month Demand Forecast", f"₹{sk['fc']['forecast']['trend_forecast_inr'].iloc[0]:,.0f}")
 
+            out_t1, out_t2, out_t3 = st.tabs(["Decision Tree Output", "K-Means Clusters", "Demand Prediction"])
+            with out_t1:
+                st.dataframe(sk["clf"]["feature_importances"], width="stretch", hide_index=True)
+            with out_t2:
+                st.dataframe(sk["km"]["summary"].rename(columns={"avg_monetary": "avg_monetary_inr"}), width="stretch", hide_index=True)
+            with out_t3:
+                st.dataframe(sk["fc"]["forecast"], width="stretch", hide_index=True)
+
+    # 4. MLxtend — Apriori Market Basket Analysis
     with tool_tabs[3]:
-        st.write("**MLxtend** mines co-purchased category rules with Support, Confidence, and Lift.")
-        if st.button("Run Demo: Apriori", key="td_ap_btn", type="primary"):
-            ap = tech.run_apriori(tx_df, min_support=0.005, min_confidence=0.10, max_len=2)
-            st.dataframe(ap["rules"].head(10), width="stretch", hide_index=True)
+        st.markdown("**Purpose:** Market Basket Analysis using Apriori association rules.")
+        if st.button("Run Demo: Run Apriori", key="td_ap_btn", type="primary"):
+            st.session_state["td_ap_res"] = tech.run_apriori(tx_df, min_support=0.005, min_confidence=0.10, max_len=2)
+        if "td_ap_res" in st.session_state:
+            ap = st.session_state["td_ap_res"]
+            st.caption(f"Mined across {ap['multi_category_baskets']:,} multi-category orders (out of {ap['total_baskets']:,} total orders).")
+            st.dataframe(
+                ap["rules"][["antecedent", "consequent", "support", "confidence", "lift"]].head(12),
+                width="stretch",
+                hide_index=True,
+            )
 
+    # 5. VADER — Customer Review Sentiment Analysis
     with tool_tabs[4]:
-        st.write("**VADER** scores review text polarity into Positive, Neutral, or Negative sentiment.")
-        rev_in = st.text_input("Enter review text:", "Great product quality and super fast delivery!", key="td_vader_in")
-        if st.button("Run Demo: Score Sentiment", key="td_vader_btn", type="primary"):
-            sc = tech.score_single_review(rev_in)
-            st.success(f"Sentiment: **{sc['predicted_sentiment']}** (Compound: `{sc['compound']}`)")
+        st.markdown("**Purpose:** Score customer review text as Positive, Negative, or Neutral.")
+        rev_in = st.text_input(
+            "Enter or edit a customer review:",
+            "Amazing product quality and super fast delivery!",
+            key="td_vader_in",
+        )
+        if st.button("Run Demo: Analyse Sentiment", key="td_vader_btn", type="primary"):
+            st.session_state["td_vader_res"] = tech.score_single_review(rev_in)
+        if "td_vader_res" in st.session_state:
+            sc = st.session_state["td_vader_res"]
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Predicted Sentiment", sc["predicted_sentiment"])
+            c2.metric("Compound", f"{sc['compound']:.4f}")
+            c3.metric("Positive", f"{sc['pos']:.3f}")
+            c4.metric("Negative", f"{sc['neg']:.3f}")
 
+    # 6. Plotly — Interactive Sales Visualization
     with tool_tabs[5]:
-        st.write("**Plotly** renders interactive Line, Bar, and Donut charts on INR sales data.")
-        pl_type = st.radio("Chart Type", ["Line", "Bar", "Donut"], horizontal=True, key="td_pl_type")
-        if st.button("Run Demo: Render Chart", key="td_pl_btn", type="primary"):
-            cat_top = tx_df.groupby("category", as_index=False)["total_amount_inr"].sum().sort_values("total_amount_inr", ascending=False).head(8)
-            if pl_type == "Line":
-                fig = px.line(monthly_df, x="year_month", y="total_revenue_inr", markers=True, title="Monthly Revenue (INR)", labels={"total_revenue_inr": "Revenue (₹)"})
-            elif pl_type == "Bar":
-                fig = px.bar(cat_top, x="category", y="total_amount_inr", title="Top 8 Categories by Revenue (INR)", labels={"total_amount_inr": "Revenue (₹)"})
-            else:
-                fig = px.pie(cat_top, names="category", values="total_amount_inr", hole=0.45, title="Top 8 Categories Revenue Share (INR)")
-            fig.update_layout(**PLOTLY_LAYOUT, height=340)
-            st.plotly_chart(fig, width="stretch")
+        st.markdown("**Purpose:** Render interactive time-series charts with hover and zoom.")
+        fig_ts = px.line(
+            monthly_df,
+            x="year_month",
+            y="total_revenue_inr",
+            markers=True,
+            hover_data={"total_orders": True, "total_items": True, "total_revenue_inr": ":,.2f"},
+            title="Monthly Revenue Trend (INR) — Hover or Drag to Zoom",
+            labels={"year_month": "Month", "total_revenue_inr": "Revenue (₹)", "total_orders": "Orders"},
+        )
+        fig_ts.update_traces(line_color=ROYAL_BLUE, line_width=2.5)
+        fig_ts.update_layout(**PLOTLY_LAYOUT, height=360)
+        st.plotly_chart(fig_ts, width="stretch")
 
+    # 7. Streamlit — Interactive Web Components
     with tool_tabs[6]:
-        st.write("**Streamlit** provides reactive widgets (`selectbox`, `slider`, `text_input`, `button`) for live filtering in INR.")
-        s1, s2, s3 = st.columns(3)
-        st_cat = s1.selectbox("Category", sorted(tx_df["category"].unique().tolist()), key="td_st_cat")
-        st_min = s2.slider("Min Amount (INR)", 0, 15000, 1500, step=500, key="td_st_min")
-        st_state = s3.selectbox("State", ["All"] + sorted(tx_df["customer_state"].unique().tolist()), key="td_st_state")
-        if st.button("Run Demo: Filter Orders", key="td_st_btn", type="primary"):
-            sub = tx_df[(tx_df["category"] == st_cat) & (tx_df["total_amount_inr"] >= st_min)]
-            if st_state != "All":
-                sub = sub[sub["customer_state"] == st_state]
-            st.write(f"Matched **{len(sub):,}** line items.")
-            st.dataframe(sub[["order_id", "customer_state", "category", "price_inr", "freight_value_inr", "total_amount_inr"]].head(15), width="stretch", hide_index=True)
+        st.markdown("**Purpose:** Build interactive UI controls such as selectbox, slider, text input, and button.")
+        w1, w2, w3 = st.columns(3)
+        st_cat = w1.selectbox("Category", sorted(tx_df["category"].unique().tolist()), key="td_st_cat")
+        st_min = w2.slider("Minimum Price (INR)", 0, 15000, 1000, step=500, key="td_st_min")
+        st_kw = w3.text_input("Optional Keyword (State / Order ID)", "", key="td_st_kw")
+        if st.button("Run Demo: Filter Products", key="td_st_btn", type="primary"):
+            sub = tx_df[(tx_df["category"] == st_cat) & (tx_df["price_inr"] >= st_min)]
+            if st_kw.strip():
+                sub = sub[
+                    sub["customer_state"].str.contains(st_kw, case=False, na=False)
+                    | sub["order_id"].str.contains(st_kw, case=False, na=False)
+                ]
+            st.write(f"Matched **{len(sub):,}** records.")
+            st.dataframe(
+                sub[["order_id", "product_id", "category", "customer_state", "price_inr", "total_amount_inr"]].head(20),
+                width="stretch",
+                hide_index=True,
+            )
