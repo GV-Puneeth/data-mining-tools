@@ -922,10 +922,14 @@ else:
             key="lab_pd_opt",
         )
         ds_map = {
-            "Transactions (INR)": tx_df,
-            "Customers": customers_df,
+            "Transactions (INR)": tx_df[[c for c in [
+                "order_id", "order_date", "order_status", "customer_state", "customer_city",
+                "category", "payment_method", "payment_installments",
+                "price_inr", "freight_value_inr", "payment_value_inr", "total_amount_inr", "delivery_days",
+            ] if c in tx_df.columns]],
+            "Customers (Indian States)": customers_df,
             "Products": products_df,
-            "Monthly Sales": monthly_df,
+            "Monthly Sales (INR)": monthly_df[[c for c in ["year_month", "total_revenue_inr", "total_orders", "total_items", "avg_freight_inr"] if c in monthly_df.columns]],
             "Reviews": reviews_df,
             "Cancelled Orders": cancelled_df,
         }

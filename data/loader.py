@@ -119,7 +119,7 @@ DATA_DICTIONARY: list[dict[str, str]] = [
     {"Table": "olist_customers_dataset", "Key Columns": "customer_id, customer_unique_id, customer_city, customer_state", "Description": "Customer identifiers and Indian states (localized)"},
     {"Table": "olist_products_dataset", "Key Columns": "product_id, product_category_name, product_weight_g", "Description": "Product catalog & physical dimensions"},
     {"Table": "olist_sellers_dataset", "Key Columns": "seller_id, seller_city, seller_state", "Description": "Marketplace seller locations"},
-    {"Table": "olist_geolocation_dataset", "Key Columns": "geolocation_zip_code_prefix, geolocation_lat, geolocation_lng", "Description": "Brazilian ZIP code coordinates"},
+    {"Table": "olist_geolocation_dataset", "Key Columns": "geolocation_zip_code_prefix, geolocation_lat, geolocation_lng", "Description": "Source ZIP code coordinates (raw dataset)"},
     {"Table": "product_category_name_translation", "Key Columns": "product_category_name, product_category_name_english", "Description": "Portuguese-to-English category mapping"},
 ]
 
