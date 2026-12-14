@@ -237,7 +237,15 @@ if page == NAV_PAGES[0]:
 
         with c2:
             pay_dist = ov_tx.groupby("payment_method", as_index=False)["order_id"].nunique().rename(columns={"order_id": "orders"})
+            pay_total = max(int(pay_dist["orders"].sum()), 1)
+            pay_labels = [f"{v / pay_total * 100:.1f}%" if v / pay_total >= 0.04 else "" for v in pay_dist["orders"]]
             fig_pay = px.pie(pay_dist, names="payment_method", values="orders", hole=0.55, color_discrete_sequence=PALETTE)
+            fig_pay.update_traces(
+                text=pay_labels,
+                textinfo="text",
+                textposition="inside",
+                hovertemplate="<b>%{label}</b><br>Orders: %{value:,}<br>Share: %{percent}<extra></extra>",
+            )
             fig_pay.update_layout(**_pl(330, "Payment Distribution"))
             st.plotly_chart(fig_pay, width="stretch")
 
@@ -251,7 +259,15 @@ if page == NAV_PAGES[0]:
 
         with c4:
             status_df = get_orders_status_df()
-            fig_stat = px.pie(status_df, names="order_status", values="orders", hole=0.5, color_discrete_sequence=PALETTE)
+            stat_total = max(int(status_df["orders"].sum()), 1)
+            stat_labels = [f"{v / stat_total * 100:.1f}%" if v / stat_total >= 0.04 else "" for v in status_df["orders"]]
+            fig_stat = px.pie(status_df, names="order_status", values="orders", hole=0.52, color_discrete_sequence=PALETTE)
+            fig_stat.update_traces(
+                text=stat_labels,
+                textinfo="text",
+                textposition="inside",
+                hovertemplate="<b>%{label}</b><br>Orders: %{value:,}<br>Share: %{percent}<extra></extra>",
+            )
             fig_stat.update_layout(**_pl(340, "Order Status Distribution (All 99,441 Orders)"))
             st.plotly_chart(fig_stat, width="stretch")
 
