@@ -205,10 +205,12 @@ def select_feature_subset(
     selector = SelectKBest(score_func=f_regression, k=k)
     selector.fit(X, y)
     mask = selector.get_support()
+    scores_arr = np.asarray(selector.scores_ if selector.scores_ is not None else np.zeros(len(candidates)), dtype=float)
+    pvals_arr = np.asarray(selector.pvalues_ if selector.pvalues_ is not None else np.ones(len(candidates)), dtype=float)
     return pd.DataFrame({
         "feature": candidates,
-        "f_score": np.round(np.nan_to_num(selector.scores_, nan=0.0), 2),
-        "p_value": np.round(np.nan_to_num(selector.pvalues_, nan=1.0), 6),
+        "f_score": np.round(np.nan_to_num(scores_arr, nan=0.0), 2),
+        "p_value": np.round(np.nan_to_num(pvals_arr, nan=1.0), 6),
         "selected": mask,
     }).sort_values("f_score", ascending=False).reset_index(drop=True)
 
@@ -344,8 +346,8 @@ def run_kmeans_rfm(
         "Occasional",
     ]
     name_map = {
-        row["cluster"]: segment_names[i] if i < len(segment_names) else f"Segment {i + 1}"
-        for i, row in summary.iterrows()
+        cluster_id: segment_names[i] if i < len(segment_names) else f"Segment {i + 1}"
+        for i, cluster_id in enumerate(summary["cluster"].tolist())
     }
     summary["segment_name"] = summary["cluster"].map(name_map)
     result["segment_name"] = result["cluster"].map(name_map)
@@ -615,12 +617,12 @@ def analyze_reviews(reviews: pd.DataFrame, max_rows: int = 15000) -> dict[str, A
         for c in vader_compounds
     ]
 
-    def top_terms(texts: pd.Series) -> pd.DataFrame:
+    def top_terms(texts: Any) -> pd.DataFrame:
         if len(texts) < 10:
             return pd.DataFrame(columns=["term", "tfidf_score"])
         vec = TfidfVectorizer(max_features=150, min_df=5, token_pattern=r"(?u)\b[a-zA-ZÀ-ÿ]{3,}\b")
-        mat = vec.fit_transform(texts.astype(str))
-        means = np.asarray(mat.mean(axis=0)).ravel()
+        mat = vec.fit_transform(pd.Series(texts).astype(str))
+        means = np.asarray(mat.mean(axis=0)).ravel()  # type: ignore[union-attr]
         terms = vec.get_feature_names_out()
         top_idx = np.argsort(means)[::-1][:10]
         return pd.DataFrame({
