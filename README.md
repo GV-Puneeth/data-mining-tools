@@ -56,3 +56,9 @@ python3 data/loader.py
 # 3. Launch the Streamlit platform
 streamlit run app.py
 ```
+
+## Security & Academic Context
+
+- **Security Hardening:** See [SECURITY.md](SECURITY.md) for read-only SQLite URI (`?mode=ro`) query guards, raw CSV filename allowlisting, and Streamlit XSRF/CORS settings.
+- **Course:** Data Mining and Data Warehousing (`BCSDM504`), Dept. of CSE, Vidyavardhaka College of Engineering (VVCE), Mysuru (`2026-27`).
+- **Tools Laboratory:** Page E provides 29 interactive demonstrations across 7 core tools (Pandas, SQLite, Scikit-learn, MLxtend, VADER, Plotly, and Streamlit).
