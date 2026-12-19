@@ -332,7 +332,19 @@ def inject_theme_css(is_dark: bool) -> None:
             background-color: {surface_elev} !important;
             border: 1px solid {border} !important;
             border-radius: 10px !important;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
         }}
+        [data-testid="stExpander"]:hover {{
+            border-color: {border_hover} !important;
+        }}
+        /* Sleek custom scrollbars */
+        ::-webkit-scrollbar {{ width: 7px; height: 7px; }}
+        ::-webkit-scrollbar-track {{ background: transparent; }}
+        ::-webkit-scrollbar-thumb {{
+            background: {border};
+            border-radius: 999px;
+        }}
+        ::-webkit-scrollbar-thumb:hover {{ background: {border_hover}; }}
         [data-testid="stExpander"] summary,
         [data-testid="stExpander"] summary * {{
             color: {text_primary} !important;
